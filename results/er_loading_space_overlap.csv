@@ -1,0 +1,4 @@
+"design","patients_per_group","factors","draws","observed","median","p10","p90"
+"fixed_matched_ER",62,5,1,0.258690363992446,,,
+"new_matched_ER",62,5,500,,0.26528621927349,0.223489197179194,0.302644340159138
+"disjoint_ER_positive",62,5,500,,0.331814824394415,0.300604884671994,0.359107204855935

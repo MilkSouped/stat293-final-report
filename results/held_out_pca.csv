@@ -1,0 +1,3 @@
+"ER","patients","folds","PCs","selected_targets_per_fold","heldout_target_energy","all_gene_fit_captured_energy","selected_fit_captured_energy","all_gene_fit_r2_pct","selected_fit_r2_pct","gain_percentage_points"
+"pos",134,10,3,1000,363020.38452748,32612.2916261654,41603.0277000169,8.98359789591835,11.4602456151791,2.47664771926074
+"neg",64,10,3,1000,197691.964326826,26163.4153103458,27257.4323179708,13.2344354002635,13.7878301785239,0.553394778260353
