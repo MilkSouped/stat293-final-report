@@ -6,6 +6,7 @@ fit_er_gene_panel <- function(expression, er, panel, ranks = c(0L, 5L, 10L, 20L,
             nrow(expression) == length(er), all(is.finite(expression)))
   positive <- expression[er == "pos", , drop = FALSE]
   negative <- expression[er == "neg", , drop = FALSE]
+  #test each gene once with welch, then adjust all the p-values together
   ordinary_difference <- colMeans(positive) - colMeans(negative)
   welch_p <- welch_t <- numeric(ncol(expression))
   for (j in seq_len(ncol(expression))) {
@@ -18,10 +19,11 @@ fit_er_gene_panel <- function(expression, er, panel, ranks = c(0L, 5L, 10L, 20L,
                       p_raw = welch_p, p_bh = stats::p.adjust(welch_p, "BH"), native_hit = NA)
   rows <- list()
   example <- NULL
+  example_gene <- match("6278", panel$entrez_id)
   for (origin in c("deposited", "pooled")) {
     #subtracting the same number from both groups leaves the welch test unchanged
     x <- expression
-    if (origin == "pooled") x <- sweep(x, 2, colMeans(x), "-")
+    if (origin == "pooled") x <- scale(expression, center = TRUE, scale = FALSE)
     pos <- x[er == "pos", , drop = FALSE]
     neg <- x[er == "neg", , drop = FALSE]
     rows[[length(rows) + 1L]] <- data.frame(origin, welch)
@@ -37,9 +39,9 @@ fit_er_gene_panel <- function(expression, er, panel, ranks = c(0L, 5L, 10L, 20L,
         statistic = as.numeric(fit$tStat), p_raw = raw_p, p_bh = stats::p.adjust(raw_p, "BH"),
         native_hit = as.logical(fit$significant)
       )
-      if (origin == "deposited" && r == 5L && "6278" %in% panel$entrez_id) {
+      if (origin == "deposited" && r == 5L && !is.na(example_gene)) {
         #s100a7 is the worked example in the report and slides
-        j <- match("6278", panel$entrez_id)
+        j <- example_gene
         adjusted <- c(fit$means$X.means[j], fit$means$Y.means[j])
         huber <- c(FarmTest::huber.mean(pos[, j]), FarmTest::huber.mean(neg[, j]))
         example <- data.frame(group = c("pos", "neg"),
@@ -48,7 +50,7 @@ fit_er_gene_panel <- function(expression, er, panel, ranks = c(0L, 5L, 10L, 20L,
       }
     }
   }
-  genes <- do.call(rbind, rows)
+  genes <- dplyr::bind_rows(rows)
   rownames(genes) <- NULL
   attr(genes, "s100a7") <- example
   genes
@@ -81,7 +83,8 @@ summarize_er_tests <- function(genes) {
                      both_same_direction = sum(farm_hit & welch_hit & same_direction),
                      both_opposite_direction = sum(farm_hit & welch_hit & !same_direction),
                      FarmTest_BH_only = sum(farm_hit & !welch_hit), .groups = "drop")
-  counts <- as.data.frame(summary[1:6])
+  counts <- as.data.frame(dplyr::select(summary, reference, factors_per_group, genes,
+                                        Welch_BH, FarmTest_BH, FarmTest_package))
   agreement <- subset(summary, reference == "deposited" & factors_per_group > 0)
 
   #estimate how many equal-mean genes fall below the bh cutoff at each rank
@@ -99,47 +102,30 @@ summarize_er_tests <- function(genes) {
 
 plot_er_agreement <- function(selected_ranks) {
   library(ggplot2)
-  navy <- "#152D42"
-  teal <- "#007C78"
-  orange <- "#B65426"
-  grey <- "#526575"
-  theme_present <- theme_minimal(base_size = 16) +
-    theme(text = element_text(colour = navy), panel.grid.minor = element_blank(),
-          panel.grid.major = element_line(colour = "#DFE5E8", linewidth = .4),
-          axis.text = element_text(colour = navy), axis.title = element_text(face = "bold"),
-          plot.title = element_text(face = "bold", size = 24, margin = margin(b = 4)),
-          plot.subtitle = element_text(size = 15, colour = grey, margin = margin(b = 9)),
-          plot.caption = element_text(hjust = 0, colour = grey, size = 12, margin = margin(t = 10)),
-          plot.title.position = "plot", plot.caption.position = "plot",
-          legend.position = "top", legend.justification = "left", legend.box.margin = margin(0),
-          legend.title = element_blank(), legend.text = element_text(size = 14),
-          plot.margin = margin(18, 24, 14, 20))
+
+  #one row per rank and type of agreement
   categories <- c("both_same_direction", "both_opposite_direction", "FarmTest_BH_only")
-  bar <- do.call(rbind, lapply(seq_len(nrow(selected_ranks)), function(i) {
-    d <- selected_ranks[i, ]
-    n <- as.numeric(unlist(d[categories], use.names = FALSE))
-    right <- cumsum(n)
-    data.frame(factors = d$factors_per_group, category = categories,
-               n, left = right - n, right, total = sum(n))
-  }))
-  bar$category <- factor(bar$category, levels = categories)
-  ranked <- c(5, 10, 20, 50)
-  bar$y <- match(bar$factors, rev(ranked))
-  totals <- unique(bar[c("y", "total")])
-  category_labels <- c("Shared, same direction", "Shared, opposite direction", "FarmTest only")
-  ggplot(bar) +
-    geom_rect(aes(xmin = left, xmax = right, ymin = y - .29, ymax = y + .29, fill = category)) +
-    geom_text(aes(x = (left + right) / 2, y = y, label = n), colour = "white",
-              size = 5, fontface = "bold") +
-    geom_text(data = totals, aes(x = total + 14, y = y, label = total),
-              colour = navy, hjust = 0, size = 4.8, fontface = "bold") +
-    scale_fill_manual(values = c(both_same_direction = teal, both_opposite_direction = orange,
-                                 FarmTest_BH_only = "#435F75"), labels = category_labels) +
-    scale_x_continuous(limits = c(0, 870), breaks = seq(0, 800, 200), expand = c(0, 0)) +
-    scale_y_continuous(breaks = 1:4, labels = rev(ranked), limits = c(.55, 4.45), expand = c(0, 0)) +
+  ranks <- sort(unique(selected_ranks$factors_per_group), decreasing = TRUE)
+  selected_ranks$factors <- factor(selected_ranks$factors_per_group, levels = ranks)
+  selected_ranks$total <- rowSums(selected_ranks[categories])
+  bars <- tidyr::pivot_longer(selected_ranks, cols = all_of(categories),
+                              names_to = "agreement", values_to = "count")
+  bars$agreement <- factor(bars$agreement, levels = categories,
+                           labels = c("Same direction", "Opposite direction", "FarmTest only"))
+
+  #ggplot stacks the counts and puts each label in the middle of its bar
+  ggplot(bars, aes(x = count, y = factors, fill = agreement)) +
+    geom_col(width = 0.65, position = position_stack(reverse = TRUE)) +
+    geom_text(aes(label = count), position = position_stack(vjust = 0.5, reverse = TRUE),
+              colour = "white", size = 5) +
+    geom_text(data = selected_ranks, aes(x = total, y = factors, label = total),
+              inherit.aes = FALSE, hjust = -0.3, size = 5) +
+    scale_fill_manual(values = c("blue", "brown", "grey30")) +
+    scale_x_continuous(expand = expansion(mult = c(0, 0.10))) +
     labs(title = "Which FarmTest discoveries agree with Welch?",
          subtitle = "Deposited expression, with ordinary BH at 5% applied to each method",
-         x = "Genes in each FarmTest list", y = "Factors per ER group",
+         x = "Genes in each FarmTest list", y = "Factors per ER group", fill = NULL,
          caption = sprintf("Welch flags %d genes. Direction refers to the sign of ER-positive minus ER-negative expression.", unique(selected_ranks$Welch_BH))) +
-    theme_present + theme(panel.grid.major.y = element_blank())
+    theme_classic(base_size = 16) +
+    theme(legend.position = "top")
 }

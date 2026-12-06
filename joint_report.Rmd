@@ -1,33 +1,35 @@
 ---
+title: "Shared expression patterns and mean differences in breast tumors"
+author: "Ethan Chan and Walter Navarro"
+date: "STAT 293"
 output:
   pdf_document:
     latex_engine: xelatex
     highlight: null
-geometry: [letterpaper, left=0.78in, right=0.78in, top=0.78in, bottom=0.68in, headheight=14pt, headsep=12pt, footskip=23pt]
-fontsize: 12pt
-colorlinks: true
-urlcolor: teal
+fontsize: 11pt
+geometry: [letterpaper, margin=0.85in]
 header-includes:
-  - |
-    \usepackage{booktabs,titlesec}
-    \definecolor{ink}{HTML}{173447}
-    \definecolor{tealtext}{HTML}{006967}
-    \definecolor{quiet}{HTML}{516570}
-    \IfFontExistsTF{Calibri}{\setmainfont{Calibri}}{}
-    \IfFontExistsTF{Georgia}{\newfontfamily\displayfont{Georgia}}{\newcommand{\displayfont}{\rmfamily}}
-    \AtBeginDocument{\color{ink}\raggedright\hypersetup{pdftitle={Shared expression patterns and mean differences in breast tumors},pdfauthor={STAT 293 project}}}
-    \titleformat{\section}{\normalfont\raggedright\hyphenpenalty=10000\displayfont\bfseries\fontsize{23}{27}\selectfont\color{ink}}{}{0pt}{}
-    \titleformat{\subsection}{\normalfont\bfseries\fontsize{14}{17}\selectfont\color{tealtext}}{}{0pt}{}
-    \titlespacing*{\section}{0pt}{0pt}{9pt}
-    \titlespacing*{\subsection}{0pt}{9pt}{3pt}
-    \makeatletter
-    \def\ps@jointreport{\def\@oddhead{\small\color{quiet}STAT 293\hfill Factor models and gene expression}\let\@evenhead\@oddhead\def\@oddfoot{\small\color{quiet}Ethan Chan and Walter Navarro\hfill\thepage}\let\@evenfoot\@oddfoot}
-    \makeatother
-    \pagestyle{jointreport}
+  - \usepackage{booktabs,titlesec}
+  - \raggedbottom
+  - \setlength{\parskip}{5pt plus 1pt}
+  - \titleformat{\section}{\large\bfseries}{}{0pt}{}
+  - \titleformat{\subsection}{\normalsize\bfseries}{}{0pt}{}
+  - \titlespacing*{\section}{0pt}{10pt}{4pt}
+  - \titlespacing*{\subsection}{0pt}{8pt}{3pt}
+  - \makeatletter
+  - \renewcommand{\maketitle}{\begingroup\raggedright{\Large\bfseries\@title\par}\smallskip{\normalsize\@author\hfill\@date\par}\endgroup}
+  - \makeatother
 ---
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+library(ggplot2)
+library(tidyr)
+
+#use the same colors for each method throughout the report
+method_colors <- c("Welch + BH" = "black", "FarmTest" = "blue", "FarmTest + BH" = "darkgreen")
+
+#read the saved pca and gene test results
 saved_results <- "results"
 pca <- read.csv(file.path(saved_results, "er_gene_pca_variance.csv"))
 target <- read.csv(file.path(saved_results, "held_out_pca.csv"))
@@ -45,10 +47,15 @@ primary <- read.csv(file.path(saved_results, "er_loading_space_wald.csv"))
 neg <- subset(primary, scale == "common_SD" & split_panel == "panel_1")
 pos <- subset(primary, scale == "common_SD" & split_panel == "panel_2")
 stopifnot(identical(neg$rank, pos$rank))
+
+#use the same table format throughout the report
 print_table <- function(data, labels, align) {
-  knitr::kable(data, format = "latex", booktabs = TRUE, col.names = labels,
-               align = align, linesep = "")
+  tab <- knitr::kable(data, format = "latex", booktabs = TRUE, col.names = labels,
+                      align = align, linesep = "")
+  knitr::asis_output(paste("\\begin{center}\\small", tab, "\\end{center}", sep = "\n"))
 }
+
+#check the pilot and main simulations before using their results
 source("02_simulate_farmtest_pilot.R", local = TRUE)
 plan <- simulation_scenarios()
 sim <- readRDS(file.path(saved_results, "farmtest_pilot.rds"))
@@ -65,25 +72,34 @@ stopifnot(isTRUE(cal$complete), cal$settings$seed == 7390293L,
           nrow(cal$replicates) == n_cal * 88L, nrow(cal$summary) == 88L,
           all(cal$summary$datasets == n_cal))
 B <- format(n_cal, big.mark=",")
-cell <- function(s, m, r=NA_integer_) {
-  x <- cal$summary
-  x[x$scenario == s & x$method == m & (if(is.na(r)) is.na(x$rank) else x$rank %in% r), ]
+#welch has no factor count, so its rank is missing
+sim_results <- function(test, factors = NA_integer_) {
+  subset(cal$summary, method == test & rank %in% factors)
 }
-cw <- cell("low_alignment", "Welch + BH")
-cf <- cell("low_alignment", "FarmTest + BH", 5L)
-c50 <- cell("low_alignment", "FarmTest + BH", 50L)
-ca <- cell("high_alignment", "FarmTest + BH", 5L)
+
+welch_results <- sim_results("Welch + BH")
+farm_results <- sim_results("FarmTest + BH", 5)
+welch_base <- subset(welch_results, scenario == "low_alignment")
+farm_base <- subset(farm_results, scenario == "low_alignment")
+native_base <- subset(sim_results("FarmTest", 5), scenario == "low_alignment")
+farm_50 <- subset(sim_results("FarmTest + BH", 50), scenario == "low_alignment")
+farm_aligned <- subset(farm_results, scenario == "high_alignment")
+welch_null <- subset(welch_results, scenario == "null")
+farm_null <- subset(farm_results, scenario == "null")
+
 example_nulls <- read.csv(file.path(saved_results, "simulated_null_gene_summary.csv"))
 cal_pca <- read.csv(file.path(saved_results, "simulated_pca_variance.csv"))
 stopifnot(identical(cal_pca$group, c("pos","neg")))
-n5 <- subset(example_nulls, rank == 5)
-n50 <- subset(example_nulls, rank == 50)
+null_5 <- subset(example_nulls, rank == 5)
+null_50 <- subset(example_nulls, rank == 50)
 null_interval <- function(row) {
   n <- row$datasets
   k <- round(n*row$mean_fdp)
   ci <- stats::binom.test(k, n)$conf.int
   sprintf("%d/%d (%.1f%% to %.1f%%)", k, n, 100*ci[1], 100*ci[2])
 }
+
+#check the four loading space simulations
 source("04_simulate_loading_spaces.R", local = TRUE)
 geometry <- structural_scenarios()
 space <- readRDS(file.path(saved_results, "loading_space_simulation.rds"))
@@ -95,150 +111,229 @@ stopifnot(isTRUE(space$complete), space$settings$n_replicates == 100L,
 space_hits <- setNames(space$summary$rejections, space$summary$scenario)
 ```
 
-# Shared expression patterns and mean differences in breast tumors
+# Abstract
 
-**Ethan Chan and Walter Navarro** \hfill STAT 293
+Many genes rise and fall together across patients. These correlations and a few extreme observations can make differences in average expression difficult to detect. We use the Düker and Pipiras test to compare shared patterns of variation between two groups. We then evaluate FarmTest, which uses Huber loss to limit the influence of extreme readings and subtracts estimated factor contributions to reduce dependence among gene tests. In our baseline simulation, Welch's test detected `r pct(100*welch_base$mean_power)` of true differences and five-factor FarmTest detected `r pct(100*farm_base$mean_power)` under the same Benjamini–Hochberg correction. Their average false discovery proportions were `r pct(100*welch_base$mean_fdp)` and `r pct(100*farm_base$mean_fdp)`, respectively, against a 5% target. Among 198 tumors, the hospital-matched comparison gave insufficient evidence of a difference in the five-factor loading spaces. The genes selected by FarmTest depended strongly on the number of factors and the reference used for expression.
 
-## Introduction
+# 1. Introduction
 
-We have gene-expression measurements from 198 breast tumors in GSE7390 [1]. Some tumors tested positive for the estrogen receptor (ER+) and others tested negative (ER−). Suppose two genes tend to rise and fall together across patients in both groups. One of those genes could still have a higher average in ER−: shifting its expression upward across that group changes where the measurements sit, even if the genes continue to move together.
+The GSE7390 study measured thousands of genes in breast tumors from patients with positive or negative estrogen receptor status (ER+ or ER−) [1]. Suppose two genes tend to have high expression in the same patients. One gene could also have a higher average in ER− tumors. Moving every ER− measurement of that gene up by the same amount would increase the difference in averages while preserving the relationship between the genes within the group.
 
-That observation gives us two questions. **Walter asks whether the same combinations of genes tend to vary together in the two groups. Ethan asks which genes differ in average expression between groups, and how that conclusion changes after adjusting for shared patterns.** A *factor* represents one such pattern. A gene's *loading* describes how strongly and in which direction it follows that pattern.
+With thousands of genes and only 198 tumors, estimating every pairwise relationship separately would leave us with far more relationships than patients. A factor model describes many related measurements through a few shared patterns. A factor score describes how strongly one patient exhibits a pattern. A loading describes how much a particular gene tends to change as that score increases.
 
-The link between the questions is a choice we have to make in using a factor model. If a few patterns account for much of the patient-to-patient variation, separating them out could make a gene-specific difference easier to detect. When that variation is spread across many directions, each additional fitted factor may describe features particular to this sample. We therefore examine what happens as we change the number of factors, called the *rank*.
+Even if the two populations have the same average factor score, one sample can have a higher average score by chance. Many genes may then appear to differ for the same reason. An extreme reading in a single patient can also move a gene's average and inflate its estimated variability. Welch's two-sample test uses each gene's own measurements. FarmTest uses information from the other genes to estimate the common shift and gives extreme readings less influence.
 
-We use two experiments where we know the answers. Ethan draws `r B` independent pairs of patient groups modeled on GSE7390, then applies eight settings to each pair. Knowing which genes truly differ lets us count false discoveries. Walter generates 100 datasets for each of four relationships between two loading spaces, then asks how often the test can detect the difference. We finish with the observed tumors, where we can check how the findings change with the method. The appendix also gives an earlier 80-gene benchmark.
+We first ask whether the two ER groups share the same underlying patterns of variation. We then ask which genes differ in mean expression and whether adjusting for common patterns helps us detect those differences. There is a reason to be cautious about adjustment. If a real difference follows a pattern that we subtract, some of the signal can disappear with it. Fitting too many patterns can also leave us overly confident about the differences that remain.
 
-**What we found in the tumors.** At five factors, the structural test found insufficient evidence that ER+ and ER− use different directions. At that same rank, factor adjustment changed which genes were flagged and sometimes reversed which group appeared higher. These findings can coexist: sharing a set of directions still allows each group to have a different average or a different estimated contribution along those directions.
+We first evaluate the methods in simulations where we know which genes differ and which patterns the groups share. This lets us count missed signals and false discoveries directly. In the tumors, we can instead examine whether the same genes emerge under different choices of factor count and preprocessing.
 
 \newpage
 
-# Methods
+# 2. Factor model
 
-## Walter's question · Do the groups share a loading space?
+## 2.1 Means and covariance
 
-Both analyses start from the same model. For a patient \(i\) in group \(g\), write the vector of measurements as
+Suppose we observe the same \(p\) variables in two independent groups. For observation \(i\) in group \(g\), the approximate factor model is
 \[
- X_{gi}=\mu_g+B_g f_{gi}+\varepsilon_{gi}.
+ X_{gi}=\mu_g+B_g f_{gi}+\varepsilon_{gi}, \qquad g=1,2.
 \]
-Here \(\mu_g\) contains the group's average expression for each gene. The rank \(r\) is how many shared patterns we keep. A factor score in \(f_{gi}\) tells how strongly this patient follows a pattern. A loading in \(B_g\) tells how strongly a gene participates in it. The residual \(\varepsilon_{gi}\) is what remains. Many sets of axes can describe the same plane, so we compare the directions available from all combinations of the loadings, called their **column space**.
+The vector \(\mu_g\) gives the population mean of each variable. The \(r\) entries of \(f_{gi}\) are unobserved factor scores that vary among observations. The \(p\times r\) matrix \(B_g\) describes how each variable responds to those factors. If two genes have large positive loadings on the same factor, a patient with a high score on that factor will tend to have high readings for both genes. The residual \(\varepsilon_{gi}\) collects the variation left over.
 
-Düker and Pipiras [2] test \(H_0:\operatorname{col}(B_1)=\operatorname{col}(B_2)\). We fit \(r\) principal component directions in each group. Then we split one group's observations in half and transform each half using a different group's fitted space. Both halves come from the same group. If the underlying spaces coincide, using them on opposite halves should give similar patterns of factor-score variation. The Wald statistic compares each score's variance and how pairs of scores vary together after the transformation. With \(r\) factors, these are \(r(r+1)/2\) quantities to estimate and compare.
+We take the factors and residuals to have mean zero and to be independent of each other. We scale the factors to have identity covariance, so their strengths are represented in the loadings. Writing \(\Psi_g\) for the residual covariance gives
+\[
+ E(X_{gi})=\mu_g,\qquad
+ \operatorname{Cov}(X_{gi})=B_gB_g^{\mathsf T}+\Psi_g.
+\]
+The first term in the covariance has rank at most \(r\). When \(r\) is small relative to \(p\), a few patterns can account for dependence across many variables. Residuals can still be correlated. For factor adjustment to be useful, most of the remaining dependence should be weak and the shared patterns should affect enough variables to estimate them reliably. We call the number of directions we choose to fit the fitted rank. It can differ from the number of factors that generated the data.
 
-We also measure **overlap** between the two fitted spaces. We align the axes as closely as possible and average the squared cosines of the angles between the matched directions. The score runs from 0 for perpendicular spaces to 1 for identical spaces. This describes the similarity we observed. The Wald p-value measures how unusual the discrepancy would be if the population spaces were the same.
+For the mean tests we assume independent observations within each group. FarmTest's theoretical analysis uses light-tailed factors, positive residual variances and bounds on residual fourth moments [3]. Its robust estimates allow more extreme observations than a Gaussian error model would suggest. Whether the resulting tests reach their target error rate in a particular sample remains an empirical question.
 
-## Ethan's question · Which gene means differ?
+## 2.2 Principal components and shared directions
 
-For each gene \(j\), we test \(H_{0j}:\mu_{+,j}-\mu_{-,j}=0\). **Welch** compares the observed group means. Its standard error measures the sampling uncertainty in the difference and allows expression to vary more in one group. **FarmTest** [3, 4] fits shared factors separately in each group. In version 2.2.0, a Huber regression on the ordinary gene means estimates the factor contributions. The test subtracts these from robust estimates of each gene's group means before comparing them. Huber estimation gives unusually large residuals less influence. At \(r=0\), we can see what the robust method does without any factor subtraction.
+Principal component analysis (PCA) centers each variable and finds the direction of greatest variation. Each subsequent direction captures the largest remaining variation subject to being perpendicular to the earlier ones. If \(\lambda_{g1}\geq\cdots\geq\lambda_{gp}\) are the eigenvalues of the covariance matrix, the fraction captured by the first \(r\) components is
+\[
+ C_g(r)=\frac{\lambda_{g1}+\cdots+\lambda_{gr}}{\lambda_{g1}+\cdots+\lambda_{gp}}.
+\]
+For example, a share of 0.30 means that projecting the centered observations onto those directions accounts for 30% of their total squared variation. Adding more directions can only increase this share or leave it unchanged, even if the extra directions capture noise. A larger share alone cannot tell us whether the mean tests improve.
 
-To compare the tests on equal terms we apply ordinary **Benjamini–Hochberg (BH)** to each list of \(m\) raw p-values. Sort them, find the largest rank \(k\) with \(p_{(k)}\le .05k/m\), and keep the first \(k\) genes. With valid p-values under independence or suitable positive dependence, BH targets an expected false discovery proportion of at most 5% across repeated datasets. The realized fraction can vary. We also evaluate FarmTest's built-in adaptive rule, which uses the p-value distribution to estimate how many nulls there are.
+Two groups can concentrate different amounts of variation along the same directions. Conversely, they can have the same percentage along completely different directions. This is why we compare the directions themselves before interpreting the gene tests.
 
 \newpage
 
-# Simulation 1 · Can we trust the genes we flag?
+# 3. Methods
 
-If 795 tumor genes pass a cutoff, we can count the calls. To find out how many calls are wrong, we need a dataset where we know the right answers. We built one that resembles the two ER groups, then changed exactly which gene means differ. We ask two things of each method. How many genuine differences does it catch? Among the genes it flags, how many have equal population means?
+## 3.1 Testing for a common loading space
 
-**What comes from GSE7390?** We used the first 500 unique genes in the alternating variance ranking, with 250 nominated by each group. That matches the dimension of our original FarmTest exercise and preserves the nomination order. For each gene, we divided by its pooled within-group standard deviation (SD) so a shift of 0.6 has the same interpretation across genes. We fitted five PCA directions separately in the 134 ER+ and 64 ER− profiles. The simulated populations keep these directions, their strengths, and each gene's remaining variance. Five PCs explain **`r sprintf("%.1f",cal$design$calibration$generator_pc5_pct[1])`% and `r sprintf("%.1f",cal$design$calibration$generator_pc5_pct[2])`%** of total variation in the two model populations. Those percentages refer to the 500-gene simulation model. The real-data analysis later uses all 1,000 selected genes on its own scale.
+The columns of \(B_g\) span the set of patterns the factors can produce. Rotating the axes within that space changes the loadings while preserving the available patterns. Düker and Pipiras [2] therefore test
+\[
+ H_0:\operatorname{col}(B_1)=\operatorname{col}(B_2)
+ \quad\text{against}\quad H_1:\operatorname{col}(B_1)\ne\operatorname{col}(B_2).
+\]
+At a chosen rank \(r\), we fit PCA separately to each centered group. Let \(U_g\) contain its first \(r\) unit directions. Projecting a profile \(x\) onto that space gives \(P_gx=U_gU_g^{\mathsf T}x\). We split one group in half and replace each profile in the first half by \((x+P_1x)/2\) and each profile in the second by \((x+P_2x)/2\). Each transformation keeps the part inside its fitted space and halves the rest. Using two halves of the same group gives us a common starting distribution.
 
-**What do we generate?** In each repeat we draw 134 and 64 new patient profiles. Each has five independent standard normal factor scores plus independent normal gene noise. We set the ER− mean vector to zero and plant the ER+ differences ourselves. Within each setting the loadings and true means stay fixed across `r B` independent repeats. Within each repeat the eight settings use the same underlying random patients. The pairing lets us compare choices on a common draw.
+We fit new component scores to the combined transformed sample. We compare the two halves using the averages of the squared scores and all distinct pairwise products. These measure how much each score varies and how pairs vary together. Different projections can create a detectable change in these quantities.
 
-**What changes across settings?**
+For a sample of size \(n\), let \(d\) be the vector of differences between the two halves' average score products, scaled by \(\sqrt n/2\). With estimated covariance \(\widehat\Omega\) and \(q\) distinct products, the Wald statistic is
+\[
+ W=d^{\mathsf T}\widehat\Omega^{-1}d,\qquad q=r(r+1)/2.
+\]
+We estimate the covariance with Bartlett weights that decrease with distance in the observation order, using bandwidth \(n^{1/3}\). When the covariance is invertible, we compare \(W\) with a chi-squared reference distribution with \(q\) degrees of freedom. A large value of \(W\) favors different spaces. The original method uses ordered observations. For cross-sectional data we treat the reference as approximate and check sensitivity to ordering.
+
+We also report the average squared cosine of the principal angles between the fitted spaces. This overlap is 1 for identical spaces and 0 for perpendicular spaces. Sampling variation can lower it even when the population spaces agree. The Wald test addresses whether there is enough evidence to reject equality.
+
+## 3.2 Comparing two means
+
+For each variable \(j\), we test \(H_{0j}:\mu_{1j}-\mu_{2j}=0\) against a difference in either direction. Welch's two-sample test divides the observed mean difference by its estimated standard error,
+\[
+ T_j=\frac{\bar X_{1j}-\bar X_{2j}}{\sqrt{s^2_{1j}/n_1+s^2_{2j}/n_2}}.
+\]
+Here \(s^2_{gj}\) is the sample variance of variable \(j\) in group \(g\), and \(n_g\) is its sample size. Welch allows both to differ between groups. It uses a \(t\) reference distribution and estimates uncertainty from the total variation within each group.
+
+\newpage
+
+## 3.3 Factor-adjusted robust testing
+
+A factor can average zero in the population and still have a positive average in one sample. For a variable with loading vector \(b_{gj}\), the term \(b_{gj}^{\mathsf T}\bar f_g\) then shifts its sample mean. FarmTest estimates that contribution separately in each group [3, 4]. Both groups can use the same rank while having different loadings and different corrections.
+
+First, the method estimates a robust location \(h_{gj}\) for each variable by choosing the value \(m\) that minimizes the sum of Huber losses for residuals \(u=X_{gij}-m\). The loss is
+\[
+ \ell_\tau(u)=
+ \begin{cases}
+ u^2/2,& |u|\leq\tau,\\
+ \tau|u|-\tau^2/2,& |u|>\tau.
+ \end{cases}
+\]
+Near zero this behaves like least squares. Once a residual exceeds the threshold \(\tau\) in absolute value, its pull on the estimate stops growing. The package adapts the threshold to the data. Every observation still contributes.
+
+Next, the package estimates a robust covariance matrix. For two variables it applies Huber estimation to products of differences between pairs of observations. It takes the leading \(r\) eigenvectors and scales each by the square root of its nonnegative eigenvalue to estimate \(B_g\). This is the PCA step within FarmTest. Ordinary PCA of the original observations describes the data separately.
+
+FarmTest 2.2.0 then fits a Huber regression across variables, using their ordinary sample means as the response and their estimated loadings as predictors. The slopes estimate the sample's average factor contribution per unit of loading, denoted by \(\widehat{\bar f}_g\). This works best when most variables provide a reliable baseline. If many true mean shifts line up with a fitted direction, the regression can absorb part of a real difference.
+
+The adjusted mean and two-sample statistic are
+\[
+ \widetilde\mu_{gj}=h_{gj}-\widehat b_{gj}^{\mathsf T}\widehat{\bar f}_g,\qquad
+ Z_j=\frac{\widetilde\mu_{1j}-\widetilde\mu_{2j}}
+ {\sqrt{\widehat v_{1j}/n_1+\widehat v_{2j}/n_2}}.
+\]
+The package subtracts the fitted factor variance from each robust variance estimate when the remainder is positive. Otherwise it keeps the original estimate. The resulting \(\widehat v_{gj}\) measures residual variability. Correct adjustment can improve precision. Excessive adjustment can make standard errors too small. We use two-sided normal p-values. At \(r=0\) the robust estimates remain and the factor correction is zero.
+
+## 3.4 Multiple testing
+
+We compare Welch and FarmTest using the same Benjamini–Hochberg (BH) rule [5]. Sort the \(p\) raw p-values and find the largest \(k\) satisfying \(p_{(k)}\leq 0.05k/p\). Select the first \(k\) variables, or none if no rank qualifies. Under independence or suitable positive dependence and valid null p-values, BH targets an expected fraction of false discoveries of at most 5% across repeated samples. The fraction in any single list can be higher.
+
+We also evaluate the package's own rule, labeled FarmTest. A true null is a gene with equal population means. Its p-value should exceed 0.05 about 95% of the time. The package estimates the number of true nulls as \(\widehat m_0=\min\{p,\#(p_j>0.05)/0.95\}\) and checks \(\widehat m_0p_{(k)}/k\leq0.05\) at each sorted position \(k\). A smaller estimated null count can admit more genes. Comparing this rule with FarmTest + BH holds the raw p-values fixed.
+
+\newpage
+
+# 4. Numerical simulations
+
+## 4.1 Simulation design for the mean tests
+
+We generated `r B` independent pairs of samples and applied the eight settings below to each pair. The baseline has 50 nonzero differences among 500 genes. We varied their number, magnitude and direction, added outlying observations, and included a case where all population means are equal. Each method saw the same data within a repeat. This lets us compare methods without giving one a more favorable sample.
+
+We used GSE7390 to choose realistic levels of variation. We ranked genes by variance within each ER group and alternated between the rankings, skipping genes already selected. For this experiment we used the first 500 distinct genes, 250 nominated by each group. We divided each gene by its pooled within-group standard deviation (SD), so a shift of 0.6 represents 0.6 SD for that gene.
+
+We fitted five PCA directions to each group and used their loadings to generate new observations. Each gene retained its remaining variance as independent noise. The first five population PCs of these models capture `r sprintf("%.1f%% and %.1f%%",cal$design$calibration$generator_pc5_pct[1],cal$design$calibration$generator_pc5_pct[2])` of the variation in the simulated ER+ and ER− populations, respectively. Appendix B compares these values with the variation explained when we refit PCA to finite samples.
+
+In each repeat we drew 134 and 64 profiles with independent standard normal factor scores and Gaussian gene errors. We kept the loadings and the true means fixed within each setting. We set all ER− means to zero and placed the indicated shifts in ER+. Randomly signed spikes of six SD affected every gene in the selected outlying ER− profiles. The signs preserve the intended means on average.
 
 ```{r calibrated-design, results='asis'}
 display_names <- c(low_alignment="Baseline", fewer_signals="Fewer shifted genes", weaker_signal="Weaker shifts",
                    stronger_signal="Stronger shifts", two_outliers="Two outliers", six_outliers="Six outliers",
                    high_alignment="Shifts follow factors", null="All means equal")
-cs <- cal$scenarios[match(names(display_names), cal$scenarios$scenario), ]
-print_table(data.frame(unname(display_names), cs$n_nonzero, cs$shift_size, cs$outliers_in_negative),
+design_table <- cal$scenarios[match(names(display_names), cal$scenarios$scenario), ]
+print_table(data.frame(unname(display_names), design_table$n_nonzero, design_table$shift_size, design_table$outliers_in_negative),
             c("Setting", "Shifted genes / 500", "Size (SD)", "Outlying ER− profiles / 64"),
             c("l","r","r","r"))
 ```
 
-For the sign comparison we found the closest pair of directions in the two fitted spaces and averaged them. We chose the 25 genes at each end of that direction. The baseline alternates upward and downward shifts on these genes. The alignment setting gives the same 50 genes signs that follow the direction. Both cases have 25 upward and 25 downward shifts. The outlier settings add independently signed six-SD spikes to the genes of two or six ER− profiles. The signs balance in expectation, preserving the population mean. The earlier 80-gene, heavy-tailed experiment appears in the appendix.
+To study what happens when a true shift resembles a factor, we found the closest pair of directions in the two loading spaces and averaged them. We chose the 25 genes at each end of this direction. In the baseline we alternated the signs of the shifts. In the aligned setting we followed the signs of the direction itself. Both settings have 25 increases and 25 decreases of the same magnitude.
+
+We fitted ranks 0, 5, 10, 20 and 50. Five matches the data-generating model. The larger ranks show what happens when we estimate additional directions from noise. Appendix C reports an earlier experiment with heavier-tailed errors.
 
 \newpage
 
-# What happens when we fit more factors?
+## 4.2 Power and false discoveries by fitted rank
 
-Welch compares group means one gene at a time. FarmTest uses Huber estimates and subtracts the fitted contribution of \(r\) shared factors in each group. We kept the nominal target at 5%. Applying ordinary BH to both methods lets us compare the tests with the same cutoff rule. Comparing the two FarmTest curves changes only the cutoff rule for the same fitted p-values.
+For each dataset we divided the number of true discoveries by the number of genes with nonzero differences to get power. The false discovery proportion (FDP) divides false discoveries by all discoveries, with FDP set to zero for an empty list. For example, finding 45 of 50 true differences along with five false calls gives 90% power and 10% FDP. The average FDP over repeated datasets estimates the false discovery rate (FDR). The 5% target sets the decision rule. We completed every repeat regardless of its FDP.
 
-```{r calibrated-main-plot, fig.width=7.3, fig.height=3.8, out.width="100%", dev="pdf"}
-#plot the same 50 shifted genes with low and high factor alignment
+```{r calibrated-main-plot, fig.width=7.3, fig.height=4.25, out.width="100%", dev="pdf"}
+#compare the two ways of assigning signs to the same 50 shifts
 cases <- c("low_alignment", "high_alignment")
-colors <- c("FarmTest" = "#00689D", "FarmTest + BH" = "#B45316",
-            "Welch + BH" = "#414141", "5% target" = "#777777")
-line_types <- c("FarmTest" = "solid", "FarmTest + BH" = "solid",
-                "Welch + BH" = "dashed", "5% target" = "dotted")
-rank_summary <- subset(cal$summary, scenario %in% cases)
-rank_summary$alignment <- factor(rank_summary$scenario, cases, c("Low alignment", "High alignment"))
-rank_summary$rank <- factor(rank_summary$rank, levels = sort(unique(stats::na.omit(rank_summary$rank))))
-rank_rates <- tidyr::pivot_longer(rank_summary, c("mean_fdp", "mean_power"),
-                            names_to = "metric", values_to = "rate")
-rank_rates$metric <- factor(rank_rates$metric, c("mean_fdp", "mean_power"), c("Mean FDP", "Mean power"))
-farm_curves <- rank_rates[rank_rates$method != "Welch + BH", ]
-welch_lines <- rank_rates[rank_rates$method == "Welch + BH", ]
-#welch stays flat across ranks. the five percent target only applies to fdp
-target_line <- welch_lines[welch_lines$metric == "Mean FDP", ]
-target_line$method <- "5% target"
-target_line$rate <- 0.05
-reference_lines <- rbind(welch_lines, target_line)
+results <- subset(cal$summary, scenario %in% cases)
+results$alignment <- factor(results$scenario, cases, c("Low alignment", "High alignment"))
+rates <- pivot_longer(results, c(mean_fdp, mean_power),
+                             names_to = "metric", values_to = "rate")
+rates$metric <- factor(rates$metric, c("mean_fdp", "mean_power"), c("Mean FDP", "Mean power"))
 
-ggplot2::ggplot() +
-  ggplot2::geom_hline(data = reference_lines, ggplot2::aes(yintercept = rate, colour = method,
-                                                     linetype = method), linewidth = 0.6) +
-  ggplot2::geom_line(data = farm_curves, ggplot2::aes(rank, rate, group = method, colour = method,
-                                             linetype = method), linewidth = 0.75) +
-  ggplot2::geom_point(data = farm_curves[farm_curves$method == "FarmTest", ],
-                      ggplot2::aes(rank, rate, colour = method), size = 1.8) +
-  ggplot2::geom_point(data = farm_curves[farm_curves$method == "FarmTest + BH", ],
-                      ggplot2::aes(rank, rate, colour = method), shape = 1, size = 3) +
-  ggplot2::facet_grid(metric ~ alignment, scales = "free_y", switch = "y") +
-  ggplot2::scale_y_continuous(labels = function(x) paste0(round(100 * x, 2), "%"),
-                              limits = c(0, NA), expand = ggplot2::expansion(mult = c(.02, .08))) +
-  ggplot2::scale_colour_manual(NULL, breaks = names(colors), values = colors) +
-  ggplot2::scale_linetype_manual(NULL, breaks = names(line_types), values = line_types) +
-  ggplot2::labs(x = "Number of fitted factors per group", y = NULL) +
-  ggplot2::theme_bw(base_size = 10) +
-  ggplot2::theme(legend.position = "bottom", legend.box.spacing = grid::unit(0, "pt"),
-                 strip.placement = "outside", strip.background = ggplot2::element_blank(),
-                 strip.text = ggplot2::element_text(face = "bold"),
-                 panel.grid.minor = ggplot2::element_blank(),
-                 panel.grid.major.x = ggplot2::element_blank())
+#welch has one result per panel and sits very close to the target
+farm <- subset(rates, method != "Welch + BH")
+welch <- subset(rates, method == "Welch + BH")
+welch$label <- paste("Welch + BH", pct(100 * welch$rate))
+welch$height <- ifelse(welch$metric == "Mean FDP", 0.54, 0.75)
+fdp <- subset(welch, metric == "Mean FDP")
+
+ggplot() +
+  facet_grid(metric ~ alignment, scales = "free_y", switch = "y") +
+  geom_hline(data = fdp, aes(yintercept = 0.05), colour = "red",
+             linetype = "dashed", linewidth = 0.8) +
+  geom_text(data = fdp, aes(x = 50, y = 0.10), label = "5% target",
+            colour = "red", hjust = 1, size = 3.3) +
+  geom_text(data = welch, aes(x = 0, y = height, label = label), hjust = 0, size = 3.2) +
+  geom_line(data = farm, aes(rank, rate, colour = method), linewidth = 0.7) +
+  geom_point(data = farm, aes(rank, rate, colour = method, shape = method), size = 1.7) +
+  scale_colour_manual(values = method_colors) +
+  scale_x_continuous(breaks = c(0, 5, 10, 20, 50)) +
+  scale_y_continuous(labels = scales::label_percent(accuracy = 1),
+                     breaks = seq(0, 1, 0.1), expand = expansion(add = c(0.055, 0.04))) +
+  labs(x = "Number of fitted factors per group", y = NULL, colour = NULL, shape = NULL) +
+  theme_classic(base_size = 10) +
+  theme(legend.position = "bottom", strip.background = element_blank(),
+        strip.placement = "outside")
 ```
 
-**How to read the figure.** Power is the fraction of genuinely shifted genes we find. Realized FDP is the fraction of flagged genes that have equal means, with FDP set to zero for an empty list. For example, finding 45 true shifts and five equal-mean genes gives 90% power when 50 genes differ, and 10% FDP among the 50 calls. We average each measure over `r B` datasets. The 5% target concerns average FDP across repeated datasets. Every setting gets the full `r B` repeats.
+Figure 1. Each point averages `r B` datasets. The red dashed line marks the 5% mean FDP target. Welch + BH uses no factors, so each panel gives its value once. The two FarmTest lines use the same raw p-values. FarmTest uses the package's adaptive cutoff and FarmTest + BH uses ordinary BH.
 
-**At the planted rank of five.** In the baseline, Welch + BH recovered `r sprintf("%.1f of 50", cw$mean_true)` signals on average with `r pct(100*cw$mean_fdp)` mean FDP. FarmTest + BH recovered `r sprintf("%.1f of 50", cf$mean_true)` with `r pct(100*cf$mean_fdp)` mean FDP. FDP varied across datasets, with SDs of `r sprintf("%.1f and %.1f percentage points",100*cw$sd_fdp,100*cf$sd_fdp)`. Dividing each SD by the square root of `r B` gives the uncertainty in its simulated average (Monte Carlo SE), `r sprintf("%.2f and %.2f points",100*cw$mcse_fdp,100*cf$mcse_fdp)`.
+In the baseline, Welch + BH found `r sprintf("%.1f of 50", welch_base$mean_true)` true differences on average with `r pct(100*welch_base$mean_fdp)` mean FDP. At five factors, FarmTest + BH found `r sprintf("%.1f",farm_base$mean_true)` with `r pct(100*farm_base$mean_fdp)` mean FDP. Their FDP standard deviations were `r sprintf("%.1f and %.1f percentage points",100*welch_base$sd_fdp,100*farm_base$sd_fdp)`, respectively. Using the package's own cutoff at rank five gave `r pct(100*native_base$mean_power)` power and `r pct(100*native_base$mean_fdp)` mean FDP. The additional detections came with a higher false fraction under both FarmTest rules.
 
-**At 50 fitted factors.** FarmTest + BH averaged `r sprintf("%.1f", c50$mean_true)` true calls and `r sprintf("%.1f", c50$mean_false)` false calls in the baseline. At five it averaged `r sprintf("%.1f", cf$mean_true)` true and `r sprintf("%.1f", cf$mean_false)` false. We only generated five shared patterns. Fitting 45 extra directions can make the uncertainty around each gene's mean difference look smaller.
+Raising the FarmTest + BH rank from five to fifty increased the average number of true discoveries from `r sprintf("%.1f",farm_base$mean_true)` to `r sprintf("%.1f",farm_50$mean_true)`. False discoveries rose from `r sprintf("%.1f",farm_base$mean_false)` to `r sprintf("%.1f",farm_50$mean_false)`. At fifty factors the mean FDP reached `r pct(100*farm_50$mean_fdp)`.
 
-For example, in the first baseline dataset, 450 genes had equal population means. Their median standard error fell from `r sprintf("%.3f",n5$median_se)` at five factors to `r sprintf("%.3f",n50$median_se)` at fifty. Their median absolute fitted difference barely moved (`r sprintf("%.3f to %.3f",n5$median_abs_difference,n50$median_abs_difference)`). With a smaller denominator, more test statistics became large enough to pass BH. The false calls in this dataset rose from `r n5$false_bh` to `r n50$false_bh`.
+The first baseline dataset illustrates why. Among its 450 equal-mean genes the median absolute adjusted difference barely moved (`r sprintf("%.3f to %.3f",null_5$median_abs_difference,null_50$median_abs_difference)`), while the median standard error fell from `r sprintf("%.3f",null_5$median_se)` to `r sprintf("%.3f",null_50$median_se)`. A similar difference divided by a smaller standard error produces a larger test statistic. False calls rose from `r null_5$false_bh` to `r null_50$false_bh` in that dataset.
 
 \newpage
 
-# Which changes mattered?
+## 4.3 Signal strength, outliers and alignment
 
-The table holds the FarmTest rank at five and uses ordinary BH throughout. Power and mean FDP are percentages. SD is the dataset-to-dataset spread of FDP in percentage points. Each row summarizes `r B` repeats. Welch uses no factors.
+We held the fitted rank at five and applied ordinary BH to both methods. The table reports average power and FDP as percentages. SD measures how much FDP varied across the `r B` individual datasets, in percentage points. The standard error of an average is smaller. For example, dividing the baseline FarmTest + BH SD by \(\sqrt{1000}\) gives a Monte Carlo standard error of `r sprintf("%.2f",100*farm_base$mcse_fdp)` percentage points.
 
 ```{r calibrated-stress-table, results='asis'}
-stress <- function(method, r = NA_integer_) {
-  x <- cal$summary[cal$summary$method == method &
-    (if (is.na(r)) is.na(cal$summary$rank) else cal$summary$rank %in% r), ]
-  x[match(names(display_names), x$scenario), ]
-}
-ws <- stress("Welch + BH")
-fs <- stress("FarmTest + BH", 5L)
-one <- function(x) ifelse(is.na(x), "---", sprintf("%.1f", 100*x))
-print_table(data.frame(unname(display_names), one(ws$mean_power), one(ws$mean_fdp), one(ws$sd_fdp),
-                       one(fs$mean_power), one(fs$mean_fdp), one(fs$sd_fdp)),
-            c("Setting", "Power", "FDP", "SD", "Power", "FDP", "SD"), c("l",rep("r",6))) |>
-  sub("Setting &", paste0("\\\\multicolumn{1}{c}{} & \\\\multicolumn{3}{c}{Welch + BH} & ",
-                         "\\\\multicolumn{3}{c}{FarmTest + BH} \\\\\\\\ \\\\cmidrule(lr){2-4}\\\\cmidrule(lr){5-7}\nSetting &"),
-      x = _, fixed = FALSE) |> cat()
+#use the same order for both methods and the design table
+settings <- names(display_names)
+welch_table <- welch_results[match(settings, welch_results$scenario), ]
+farm_table <- farm_results[match(settings, farm_results$scenario), ]
+percent1 <- function(x) ifelse(is.na(x), "---", sprintf("%.1f", 100 * x))
+
+comparison <- data.frame(
+  setting = unname(display_names),
+  welch_power = percent1(welch_table$mean_power),
+  welch_fdp = percent1(welch_table$mean_fdp),
+  welch_sd = percent1(welch_table$sd_fdp),
+  farm_power = percent1(farm_table$mean_power),
+  farm_fdp = percent1(farm_table$mean_fdp),
+  farm_sd = percent1(farm_table$sd_fdp)
+)
+print_table(comparison,
+            c("Setting", "Welch power", "Welch FDP", "SD", "FarmTest power", "FarmTest FDP", "SD"),
+            c("l", rep("r", 6)))
 ```
 
-**When the real mean shift follows the factors.** We kept the same genes and effect sizes and changed only the signs. The share of squared mean shift pointing along the five ER+ loading directions rose from `r pct(100*cs$factor_alignment_pos[cs$scenario=="low_alignment"])` to `r pct(100*cs$factor_alignment_pos[cs$scenario=="high_alignment"])`. This measures the direction of the planted mean difference. The variance percentages on the design page measure the spread of individual patients around their group mean. At rank five, FarmTest + BH power changed from `r pct(100*cf$mean_power)` to `r pct(100*ca$mean_power)`. Along the planted shift, the average fitted difference retained `r sprintf("%.1f%% and %.1f%%",100*cf$mean_retained,100*ca$mean_retained)` of its planted magnitude, respectively. A value of 100% means the fitted differences recover the full shift along its planted direction on average. An individual gene can still miss the cutoff.
+When we reduced the number of shifted genes from 50 to 10, FarmTest + BH still found `r pct(100*farm_results$mean_power[farm_results$scenario=="fewer_signals"])` of them, but the mean FDP rose to `r pct(100*farm_results$mean_fdp[farm_results$scenario=="fewer_signals"])`. With fewer genuine discoveries, even one false discovery makes up a larger fraction of the list. Halving the size of each shift from 0.6 to 0.3 SD reduced power to `r pct(100*farm_results$mean_power[farm_results$scenario=="weaker_signal"])`. Larger shifts were easier for both methods to detect.
+
+With six outlying ER− profiles, FarmTest + BH found `r sprintf("%.1f",farm_results$mean_true[farm_results$scenario=="six_outliers"])` of the 50 true differences on average, compared with `r sprintf("%.1f",welch_results$mean_true[welch_results$scenario=="six_outliers"])` for Welch + BH. Both methods missed most signals. Huber loss limits the influence of extreme readings, but this experiment changed entire profiles. The two tests also estimate variability differently, so the gap in power cannot be attributed to Huber loss alone.
+
+Changing only the signs increased the fraction of the squared mean difference lying along the ER+ factor directions from `r pct(100*design_table$factor_alignment_pos[design_table$scenario=="low_alignment"])` to `r pct(100*design_table$factor_alignment_pos[design_table$scenario=="high_alignment"])`. This percentage measures where we placed the true differences. The PCA percentages in Section 4.1 measure variation around the group averages. The two quantities have different denominators.
+
+The fitted contrast retained `r sprintf("%.1f%%",100*farm_base$mean_retained)` of the true shift along its original direction in the baseline and `r sprintf("%.1f%%",100*farm_aligned$mean_retained)` under alignment. A value of 100% would mean recovering the full shift along that direction on average. The reduction is consistent with the adjustment absorbing part of a real signal.
 
 ```{r alignment-power, include=FALSE}
 #match both methods and both alignment settings within each repeat
@@ -248,7 +343,7 @@ paired <- subset(cal$replicates, scenario %in% c("low_alignment", "high_alignmen
 stopifnot(nrow(paired) == 4L * n_cal, !anyDuplicated(paired[c("replicate", "scenario", "method")]),
           setequal(paired$replicate, seq_len(n_cal)), all(is.finite(paired$power)))
 paired$method <- ifelse(paired$method == "Welch + BH", "welch", "farm")
-power_by_repeat <- tidyr::pivot_wider(paired, names_from = c(method, scenario), values_from = power)
+power_by_repeat <- pivot_wider(paired, names_from = c(method, scenario), values_from = power)
 difference <- with(power_by_repeat, (farm_high_alignment - farm_low_alignment) -
                                    (welch_high_alignment - welch_low_alignment))
 mean_change <- mean(difference)
@@ -263,62 +358,60 @@ power_reading <- if (all(power_interval < 0)) {
 }
 ```
 
-Welch's results can move too, because gene errors are correlated and BH uses all 500 p-values. Comparing both methods on the same `r B` draws, the five-factor FarmTest power advantage over Welch changed by `r sprintf("%+.1f",100*mean_change)` percentage points under high alignment (paired Monte Carlo SE `r sprintf("%.1f",100*change_se)` points). The approximate 95% Monte Carlo interval is `r sprintf("%+.1f to %+.1f points",power_interval[1],power_interval[2])`. `r power_reading`
+Comparing methods within the same draws, the power advantage of FarmTest + BH over Welch + BH changed by `r sprintf("%+.1f",100*mean_change)` percentage points under alignment. The approximate 95% Monte Carlo interval was `r sprintf("%+.1f to %+.1f points",power_interval[1],power_interval[2])`. `r power_reading`
 
-**Outliers and weaker signals.** With six outlying ER− profiles, rank-five FarmTest + BH found `r sprintf("%.1f",fs$mean_true[fs$scenario=="six_outliers"])` of 50 shifts, against `r sprintf("%.1f",ws$mean_true[ws$scenario=="six_outliers"])` for Welch. The lower FDP in that FarmTest setting came with many missed signals. Halving the shift from 0.6 to 0.3 SD also reduced FarmTest power to `r pct(100*fs$mean_power[fs$scenario=="weaker_signal"])`. In the all-null row every call is false, so mean FDP equals the fraction of repeats with any discovery. Power is undefined there.
-
-With all means equal, Welch made at least one false call in `r null_interval(cell("null","Welch + BH"))` repeats and five-factor FarmTest + BH did so in `r null_interval(cell("null","FarmTest + BH",5L))`. Parentheses give exact 95% binomial intervals for the chance of any false call under this generator. At fifty factors, FarmTest + BH flagged at least one equal-mean gene in `r format(sum(subset(cal$replicates, scenario=="null" & method=="FarmTest + BH" & rank==50L)$discoveries>0), big.mark=",")` of the `r B` repeats.
-
-**What carries over to the tumors?** In these repeats, extra factors produced a longer baseline list with more false calls, even though the nominal target stayed at 5%. This makes the change from 643 to 795 tumor calls worth investigating. The tumor data do not reveal which of those calls are wrong. The simulated error rates apply to these fixed loadings, injected shifts, reference level and chosen outliers.
+When all means were equal, every discovery was false. Power is undefined in that row, and mean FDP equals the chance of making any discovery. Welch + BH made at least one in `r null_interval(welch_null)` repeats and five-factor FarmTest + BH in `r null_interval(farm_null)`. Parentheses give exact 95% binomial intervals. At fifty factors FarmTest + BH made a false discovery in `r format(sum(subset(cal$replicates, scenario=="null" & method=="FarmTest + BH" & rank==50L)$discoveries>0), big.mark=",")` of the `r B` repeats.
 
 \newpage
 
+## 4.4 Simulation design for the loading-space test
 
+The first experiment changed the means and kept the factor structure fixed. We now hold every mean at zero and change which directions the two groups share. This lets us ask how large a change must be before the Wald test can detect it.
 
-# Simulation 2 · Which changes can the space test detect?
+Each group has 100 independent observations on 80 variables. We generate three independent standard normal factors and independent standard normal errors. The three mutually perpendicular loading vectors have lengths \(\sqrt{80}\) times 1.2, 1 and 0.8. We keep these strengths fixed while changing the directions. We use fixed angles so that the amount of overlap is known in advance, adapting the comparisons in Düker and Pipiras [2].
 
-Walter's experiment holds all means at zero and changes which directions the groups share. Each group has 100 independent observations on 80 variables, three Gaussian factors, and independent noise of variance one per variable. The three factor strengths are unequal but identical across the four settings. The test gets the measurements and the rank. We retain the true loadings to score its decisions.
+In the first setting, \(B_2=B_1V\), where \(V\) rotates the first two factor axes by 90° within their plane. The coordinates change, but the plane they span stays the same. Since \(VV^{\mathsf T}=I\), both groups also have the same covariance in this setting.
 
-**Four ways to build the second space.** Start with three perpendicular directions in the first group. (1) Set \(B_2=B_1V\), where \(V\) rotates the first two axes by 90° within their plane. More generally, any invertible right transformation preserves the space. (2) Tilt just the weakest (third) direction 10° toward a new, perpendicular direction. The spaces now differ slightly. (3) Write \(B_1=(B_a,b_b)\) and \(B_2=(B_a,b_c)\). The two columns of \(B_a\) are shared. The last directions are perpendicular to each other and to \(B_a\). (4) Give group two three directions perpendicular to *all* three directions in group one.
+In the second setting, we tilt the weakest direction 10° toward a new perpendicular direction. In the third, \(B_1=(B_a,b_b)\) and \(B_2=(B_a,b_c)\). Both groups share the two columns of \(B_a\), while \(b_b\) and \(b_c\) are perpendicular. In the last setting, all three directions in the second group are perpendicular to the first group's space.
 
 ```{r angle-figure, fig.width=7.3, fig.height=2.1, out.width="100%", dev="pdf"}
-angle <- as.matrix(geometry[, c("angle_1", "angle_2", "angle_3")])
+#equal axis units keep a ten degree angle at ten degrees on the page
+angles <- as.matrix(geometry[, c("angle_1", "angle_2", "angle_3")])
 case_names <- c("Rotate inside", "Tilt one by 10°", "Share two", "Perpendicular")
-old_par <- par(mar=c(.05,.12,.05,.12), xaxs="i", yaxs="i", family="sans")
+old_par <- par(mar = c(0, 0, 0, 0))
 plot.new()
-plot.window(xlim=c(-.95, 4.08), ylim=c(-.50, 3.53))
-dy <- .27 * (par("pin")[1] / diff(par("usr")[1:2])) / (par("pin")[2] / diff(par("usr")[3:4]))
-for (k in 1:3) {
-  y <- 3 - k
-  text(-.88, y+.27, paste("Pair",k), adj=0, cex=.80)
-  for (j in 1:4) {
-    x <- j - .68
-    theta <- angle[j, k] * pi / 180
-    arrows(x, y, x+.27, y, length=.075, lwd=1.25, col="#7c8588")
-    arrows(x, y, x+.27*cos(theta), y+dy*sin(theta),
-           length=.07, lwd=2, col="#006b70")
-    text(x+.32, y+.19, paste0(angle[j,k], "°"), adj=0, cex=.83)
+plot.window(xlim = c(0, 16), ylim = c(0, 4.6), asp = 1)
+text(0, 3:1, paste("Pair", 1:3), adj = 0)
+text(0, 0.1, "Overlap", adj = 0)
+
+for (j in 1:4) {
+  x <- 4 * j - 2
+  text(x + 0.6, 4.2, case_names[j])
+  text(x + 0.6, 0.1, sprintf("%.3f", geometry$overlap[j]))
+  for (k in 1:3) {
+    y <- 4 - k
+    angle <- angles[j, k]
+    radians <- angle * pi / 180
+    arrows(x, y, x + 0.8, y, length = 0.07, col = "grey")
+    arrows(x, y, x + 0.8 * cos(radians), y + 0.8 * sin(radians),
+           length = 0.07, col = "blue", lwd = 2)
+    text(x + 1, y, paste0(angle, "°"), adj = 0)
   }
 }
-for (j in 1:4) {
-  text(j-.48, 3.27, case_names[j], font=2, cex=.78)
-  text(j-.48, -.34, sprintf("%.3f",geometry$overlap[j]), cex=.85)
-}
-text(-.88, -.34, "Overlap", adj=0, font=2, cex=.8)
 par(old_par)
 ```
 
-*Each row shows a matched pair of population directions. Gray points right for group one. Teal shows the group-two direction. At 0° the arrows coincide. The bottom row averages \(\cos^2(\theta)\) over the three pairs. These angles are set by design.*
+Figure 2. Each column shows one setting. The three angles compare the closest matching directions across spaces. Rotating axes inside the same space leaves all three angles at 0°. The overlap below each column averages their squared cosines.
 
-The top three PCs account for **76.4% of population variation in every case**, including the case where the spaces are perpendicular. The amount of shared variation stays fixed while the directions change. Düker and Pipiras used random transformations and partial replacements [2, §6.1]. We chose fixed angles, centered each sample and kept the common measurement units so the interpretation of each angle is known.
+The first three population PCs explain 76.4% of the variance in every setting. The three factors contribute \(80(1.2^2+1^2+0.8^2)=246.4\) units of variance. Noise adds one unit along each of the 80 directions, including the three leading ones. Thus the leading share is \((246.4+3)/(246.4+80)\). The last column has the same percentage as the first even though the two spaces share no directions.
 
-**How to read the test.** Each of 100 datasets per setting gives one Wald decision at 5%, using group one for the split. In the rotated case the spaces coincide, so a rejection is a false alarm. In the other three cases the rejection rate estimates power. Comparing the 10° tilt with the perpendicular case shows whether the test can detect a subtle change as reliably as a large one. A 95% binomial interval shows the sampling uncertainty in each estimated rate. Here the decision concerns the whole space. Ethan's FDP counts mistakes among many individual gene calls.
+We generated 100 independent datasets per setting and tested at 5%, splitting the first group. A rejection is a false alarm in the first setting and a correct detection in the other three. Each dataset gives one decision about the entire space.
 
 \newpage
 
-# Which changes did the Wald test pick up?
+## 4.5 Sensitivity to changes in the loading space
 
-We repeated each setting 100 times. A rejection means the test found evidence that the two loading spaces differ. The first row counts false alarms. In the other rows, each rejection is a correct detection.
+The table compares the population overlap we chose with the average overlap estimated from the samples. The rejection rate estimates the probability of detecting a difference in each setting. The intervals reflect uncertainty from having 100 datasets per setting.
 
 ```{r space-rates, results='asis'}
 s <- space$summary
@@ -329,41 +422,38 @@ print_table(with(s, data.frame(c("Same space", "Tilt one by 10°", "Share two", 
             c("l",rep("r",4)))
 ```
 
-```{r space-figure, fig.width=6.5, fig.height=2.1}
+```{r space-figure, fig.width=6.5, fig.height=2.1, fig.align="center", out.width="92%"}
 old_par <- par(mar=c(3.1, 7.5, .2, .5), mgp=c(1.75,.5,0), las=1)
-plot(100*s$rejection_rate, 4:1, xlim=c(0,100), ylim=c(.5,4.5), yaxt="n",
-     xlab="Datasets in which the test rejected (%)", ylab="", pch=19, col="#006b70")
-segments(100*s$ci_low, 4:1, 100*s$ci_high, 4:1, col="#006b70")
-points(100*s$rejection_rate, 4:1, pch=19, col="#006b70")
+plot(100*s$rejection_rate, 4:1, type="n", xlim=c(0,100), ylim=c(.5,4.5), yaxt="n",
+     xlab="Datasets in which the test rejected (%)", ylab="")
+segments(100*s$ci_low, 4:1, 100*s$ci_high, 4:1, col = "blue")
+points(100*s$rejection_rate, 4:1, pch=19, col = "blue")
 axis(2, at=4:1, labels=c("Rotate inside","Tilt one by 10°","Share two","Perpendicular"), tick=FALSE)
-abline(v=5, lty=2, col="gray45")
+abline(v=5, lty=2, col = "red")
 par(old_par)
 ```
 
-*Dots show rejection rates. The bars are exact 95% binomial intervals. The dashed line marks the nominal 5% level.*
+Figure 3. Points show the percentage of datasets in which the Wald test rejected equality. The bars are exact 95% binomial intervals. The dashed line marks the nominal 5% level.
 
-**How sensitive was the test?** Rotating the axes inside the same space gave `r space_hits["rotated_null"]` false alarms. Even with zero observed, the upper end of the interval allows a false-alarm probability of `r sprintf("%.1f%%",100*s$ci_high[s$scenario=="rotated_null"])` under this generator. Tilting only the weakest direction by 10° gave `r space_hits["near_tilt"]` rejection. The mean fitted overlaps for these two settings were close. A small change in one direction was hard to detect.
+With a rotated basis in the same space, the test rejected in `r space_hits["rotated_null"]` of 100 datasets. Even with zero observed false alarms the upper confidence limit is `r sprintf("%.1f%%",100*s$ci_high[s$scenario=="rotated_null"])`. The estimated overlap also fell below one because each group supplied its own noisy estimate of the same directions.
 
-Replacing the weakest direction by a perpendicular one lowered the true overlap to two-thirds. The test detected `r space_hits["partial"]` of those changes and missed `r 100-space_hits["partial"]`. When all three directions were perpendicular, it detected `r space_hits["perpendicular"]` of 100. Even though all four settings have the same PCA variance percentages, the size of the change in **direction** made a large difference to detection.
+Tilting the weakest direction by 10° produced `r space_hits["near_tilt"]` rejection. Replacing it with a perpendicular direction lowered the population overlap to two-thirds, yet the test detected only `r space_hits["partial"]` of 100 changes. When all three directions were perpendicular it detected `r space_hits["perpendicular"]` of 100. The difference in detection rates arose even though the amount of variation explained by the leading PCs stayed fixed.
 
-**Implication for the tumors.** The synthetic example has 100 observations per group and three strong directions. The matched ER comparison has 62 per group and tests five directions. Its power to detect a small change is unknown. A large p-value there leaves room for differences the test could miss.
+The test was sensitive to a complete change of space and often missed a change in one direction. The same-space experiment also gave the groups equal factor strengths. It leaves open how the test behaves when the directions are shared but the strengths differ. These experiments give us a reason to interpret a large p-value cautiously, especially in smaller groups with less variation concentrated in their leading components.
 
 \newpage
 
-# GSE7390 · What the tumors look like
+# 5. Application to breast tumors
 
-In GSE7390 the true spaces and gene effects are unknown. We first use the data to choose a common panel and describe its variation. Walter and Ethan then ask their respective questions on that panel.
+## 5.1 Data preparation and principal components
 
-## From probe measurements to a common panel
+GSE7390 includes 134 ER+ and 64 ER− tumors [1]. We used the normalized expression values deposited in GEO. Removing controls and probe sets without a clear gene assignment left 19,923 of 22,283 probe sets. When several probes measured the same gene, we took their median within each tumor. This gives each gene one value per patient and limits the influence of an unusual probe. The result was a matrix of 198 tumors and 12,502 genes.
 
+We wanted a common panel that represented variation in both groups. We ranked genes by their sample variance within each ER group and alternated between the rankings. On each turn a group added its highest-ranked gene still available. Each group contributed 500 new names. We reached positions 732 and 759, with 491 names in both lists, giving \(732+759-491=1{,}000\) distinct genes. We measured every selected gene in both groups.
 
-GSE7390 includes **134 ER+ and 64 ER− tumors** [1]. We used GEO's normalized measurements. Removing controls and uncertain gene assignments left 19,923 of 22,283 probe sets. Taking the median of a gene's probes within each tumor gives it one reading per patient and reduces the influence of an extreme probe. This left 12,502 genes.
+S100A7 and S100A8 illustrate how two genes can vary together. Their correlation was 0.647 in ER+ and 0.795 in ER−. Across all 499,500 pairs, however, the median absolute correlation was only 0.075 and 0.104, respectively. We used PCA to see how much variation a small number of directions could capture across the entire panel.
 
-To give each group an equal say in the panel, we ranked genes by their variation across patients within each group. The groups took turns adding their highest-ranked gene still available. Each added 500 distinct names. The rankings reached 732 in ER+ and 759 in ER−, including 491 shared names counted once. Both groups were analyzed on all 1,000 selected genes.
-
-## Variance captured by principal components
-
-Principal component analysis (PCA) finds the direction of greatest variation across patients, then the next direction perpendicular to it, and so on. We centered each gene within its ER group so these directions describe variation around the group averages. Each percentage below is the cumulative share of variation captured in the patients and genes in that row.
+For each row below we centered each gene within its group and ran PCA in the original expression units. Each percentage adds up the variance explained by the indicated number of PCs and divides by the total variance of the genes in that row. The last column gives the smallest number of PCs needed to reach half of that total.
 
 ```{r pcatable, results='asis'}
 panels <- pca[order(match(pca$ER,c("pos","neg")), match(pca$panel,c("all_genes","alternating_1000"))), ]
@@ -374,19 +464,19 @@ print_table(data.frame(ifelse(panels$ER == "pos","ER+","ER-"), format(panels$gen
             c("l",rep("r",7)))
 ```
 
-Five PCs captured 21.68% of the selected genes' variation in ER+ and 30.26% in ER−. ER− expression is more concentrated along its own leading directions in this sample. With just 64 ER− tumors, there are at most 63 nonzero centered PCs. Redrawing 64 ER+ tumors at a time raised their median five-PC share to 25.92%. Group size therefore matters when reading the gap.
+On the 1,000 genes, five PCs captured 21.68% in ER+ and 30.26% in ER−. More of the ER− sample variation was concentrated along its own leading directions. With 64 patients there can be at most 63 nonzero centered PCs. When we redrew groups of 64 ER+ patients, their median five-PC share rose to 25.92%. Sample size can account for part of the observed gap. Each group's fitted loadings determine the adjustment for an individual gene.
 
-As a check on gene selection, we also held patients out in ten hospital-balanced folds. We chose genes and fitted three PCs on the training patients, then used each held-out tumor's observed profile to score and reconstruct it. On the same target genes, training on the panel reduced squared error by `r pct(target$selected_fit_r2_pct[1])` in ER+ and `r pct(target$selected_fit_r2_pct[2])` in ER− relative to using training-group gene means alone (held-out \(R^2\)). Training on all genes gave `r pct(target$all_gene_fit_r2_pct[1])` and `r pct(target$all_gene_fit_r2_pct[2])`. Selection helped modestly. Whether the directions themselves match across groups requires Walter's test.
+We also checked how well three PCs reconstructed patients left out of fitting. In each of ten hospital-balanced folds, we selected genes and fitted directions using the training patients. We projected each held-out profile onto those directions. Relative to predicting each gene by its training-group average, the squared reconstruction error fell by `r pct(target$selected_fit_r2_pct[1])` in ER+ and `r pct(target$selected_fit_r2_pct[2])` in ER−. These held-out \(R^2\) values measure improvement on other patients. The 16.09% and 22.65% in the table describe the patients used to fit PCA. Training on all genes gave held-out improvements of `r pct(target$all_gene_fit_r2_pct[1])` and `r pct(target$all_gene_fit_r2_pct[2])` on the same target genes.
 
 \newpage
 
-# GSE7390 · Do the loading spaces differ?
+## 5.2 Comparing the ER loading spaces
 
-S100A7 and S100A8 illustrate the pattern a loading can capture: tumors with higher expression of one tend to have higher expression of the other (correlations 0.647 in ER+ and 0.795 in ER−). Most pairs have smaller correlations. The median absolute correlation across all 499,500 pairs was 0.075 in ER+ and 0.104 in ER−. A single pair can illustrate shared movement. Walter's test asks whether the leading patterns across the full 1,000-gene panel line up in both groups.
+We matched the number of ER+ and ER− tumors within each hospital. One hospital had 13 ER− tumors and 11 ER+ tumors, so only 11 of each could enter. Across hospitals this gave 62 tumors per group with the same hospital composition.
 
-## Comparing like with like
+We divided each gene by its pooled within-group SD estimated from all 198 patients. Both groups therefore use the same scale when comparing directions. We then centered each matched group. The PCA table in Section 5.1 used all patients and the original expression units, so the directions for this test are fitted separately.
 
-Hospitals contributed different numbers of each tumor type. Matching counts within each hospital gave **62 tumors per group** with the same hospital composition. Each gene uses one pooled within-group SD, estimated from all 198 patients. This gives both groups the same units when comparing the fitted directions. We centered the matched groups and ran the test twice, splitting ER− and then ER+. Both p-values use the same patients. The previous page's PCA used the full groups in expression units.
+We ran the Wald test twice on the same patients, splitting ER− and then ER+. The table gives approximate p-values. A dash indicates that the covariance matrix was singular.
 
 ```{r structure, results='asis'}
 shown_p <- function(z) ifelse(is.na(z), "---", sprintf("%.4f", z))
@@ -398,7 +488,9 @@ print_table(data.frame(neg$rank, format(neg$df,big.mark=",",trim=TRUE),
             c("r","r","r","r","l"))
 ```
 
-At five factors, both statistics (15.64 and 15.72) fell below the 5% cutoff of 25.00. Neither splitting the original patients in different orders nor drawing fresh hospital matches changed that decision in 500 repetitions of each check. At ten factors, rejection required 73.31 but the statistic could reach at most 34.66 under this design. At ranks 20 and 50 there were more covariance terms than we could estimate independently. **Five was the only tested rank at which these patients gave the test a chance to reject.**
+With five factors we compared 15 score products. The two Wald statistics, 15.64 and 15.72, were below the 5% critical value of 25.00. We also reordered the original patients 500 times and drew 500 new hospital-matched samples. Neither check produced a rank-five rejection. The checks describe how our conclusion depends on the chosen patients and their ordering within this cohort.
+
+With ten factors the comparison required 55 products. For the chosen weights and split of 62 patients, the largest attainable statistic was 34.66, below the 73.31 needed for rejection. At ranks 20 and 50 the 210 and 1,275 products exceeded the maximum covariance rank of 61 after centering. Only rank five could have detected a difference under this design.
 
 ```{r overlap-redraws, fig.width=6.7, fig.height=1.45, out.width="88%", fig.align='center'}
 overlap <- read.csv(file.path(saved_results, "er_loading_space_overlap.csv"))
@@ -413,17 +505,17 @@ points(draws$median, y, pch=19)
 par(old_par)
 ```
 
-*Dots are medians over 500 redraws. Lines span the 10th to 90th percentiles.* The cross-group overlap was 0.265. Two disjoint sets of ER+ patients gave 0.332, well below the value of 1 for identical fits. Even within one ER group, the estimated directions depend on which patients are chosen. Patients can recur across redraws, and hospital quotas differ between the two comparisons. The gap is descriptive.
+Figure 4. Each dot is the median overlap over 500 redraws. Each line spans the 10th to 90th percentiles. In the ER+ comparison, the two groups of 62 patients were disjoint within a draw. A patient could appear again in another draw.
 
-These data leave both a common space and undetected differences plausible at rank five. We next ask how much of a gene's **mean difference** the fitted factors absorb.
+The original matched ER groups had overlap 0.259. Across redraws, the median was 0.265 between ER groups and 0.332 between two ER+ samples. Even two samples from the same ER group produced noticeably different fitted directions. The hospital counts differed between the two comparisons, and the redraws reused patients. The gap describes the stability of the fitted spaces in this cohort. We cannot attribute all of it to ER status.
 
 \newpage
 
-# GSE7390 · Which gene means differ?
+## 5.3 Gene expression differences
 
-For the gene means we return to all 134 ER+ and 64 ER− patients. The two-sample gene tests can use unequal group sizes. Each test compares one gene across the groups, with positive differences indicating higher expression in ER+. At a given rank, each group fits its own loadings and its own factor contributions.
+For the mean tests we used all 134 ER+ and 64 ER− tumors. Each gene contributes one two-sided test of its ER+ minus ER− mean difference. A positive estimate means higher expression in ER+. The tests allow unequal group sizes. They compare the observed groups without explicitly adjusting for hospital, so differences in hospital composition could contribute to the associations.
 
-We used the deposited values first. Then we subtracted each gene's **mean across all 198 tumors** from every patient's value and repeated the fits. Subtracting one common number preserves the observed ER difference and Welch's standard error. FarmTest fits its corrections to the two group-mean profiles separately, so the change in those corrections can differ. We applied ordinary BH at 5% to each method's 1,000 p-values at each rank.
+We first used the deposited expression values. We then subtracted each gene's mean across all 198 tumors from every value of that gene. This common reference preserves the observed difference between groups. Centering each group separately would erase that difference. We applied ordinary BH at 5% to each set of 1,000 p-values.
 
 ```{r means, results='asis'}
 print_table(data.frame(c("Welch", "Robust means, zero factors",
@@ -434,37 +526,36 @@ print_table(data.frame(c("Welch", "Robust means, zero factors",
             c("l","r","r"))
 ```
 
-## Overlap and direction at five factors
+Welch retained the same 388 genes because subtracting a common value leaves the difference and its standard error unchanged. At zero factors, the robust test changed by one gene. Its variance estimate uses a Huber estimate of squared observations, which can change with the reference. For ASCL1, the estimated difference remained 0.521 but the BH-adjusted p-value moved from 0.05030 to 0.04789.
 
-On deposited expression, Welch and FarmTest both flagged **279** genes. They agreed on the direction for **206** and gave opposite directions for **73**. FarmTest alone flagged 364 genes, and Welch alone flagged 109. Subtracting the pooled reference reduced five-factor FarmTest calls from **643 to 195**. Only 140 genes appeared on both FarmTest lists. Welch retained all 388 of its calls.
+At five factors, Welch and FarmTest + BH both selected 279 genes on the deposited scale. They agreed on the direction for 206 and gave opposite directions for 73. FarmTest alone selected 364 and Welch alone selected 109. With a pooled reference, the five-factor FarmTest list fell from 643 genes to 195. Only 140 appeared on both FarmTest lists.
 
-For **S100A7**, the observed means were 5.61 in ER+ and 7.69 in ER−, an ER+ minus ER− difference of **−2.08**. Five factors gave estimated contributions of 0.61 and 4.36. Removing them left 5.00 and 3.33, reversing the fitted difference to **+1.67** (BH-adjusted p = .00135). After subtracting the pooled mean, the observed difference was still −2.08, while the fitted difference became **−0.83** (BH-adjusted p = .224). The observed ER− mean stayed higher throughout. The choice of reference changed the estimated factor contribution enough to change both the adjusted direction and whether the gene passed BH.
+S100A7 illustrates how a change in reference can matter. Its observed averages were 5.61 in ER+ and 7.69 in ER−, a difference of −2.08. With five factors, the estimated shared contributions were 0.61 and 4.36. Subtracting them from the robust locations left 5.00 and 3.33. The adjusted difference became +1.67 (BH-adjusted p = 0.00135). Using the pooled reference kept the observed gap at −2.08, but the two fitted corrections changed by different amounts. The new adjusted difference was −0.83 (BH-adjusted p = 0.224).
 
-## What changes as we add factors?
-
-On deposited expression, increasing the rank from 5 to 50 raised the number of FarmTest + BH calls from **643 to 795**. The median absolute adjusted difference grew from 0.643 to 0.760, and the median standard error fell from 0.219 to 0.144. A larger difference divided by a smaller error can make a gene look more significant. The estimated false count actually fell from about 11 to 8 because the same p-values also implied fewer null genes. The appendix works through that calculation. With unknown gene effects, we can establish that the lists changed, but cannot count which additional calls were correct.
+On the deposited scale, moving from five to fifty factors increased the median absolute adjusted difference from 0.643 to 0.760 and decreased the median standard error from 0.219 to 0.144. Both changes can lead to smaller p-values. The number selected rose from 643 to 795, even as the estimated number of false discoveries fell from about 11 to 8. Appendix A shows why that estimate can fall when the tests become more confident.
 
 \newpage
 
-# What the two analyses tell us
+# 6. Discussion
 
-**How much evidence is there for a common structure?** The rank-five test found no detectable difference. Even within ER+, two groups of patients gave noticeably different fitted directions. These tumors also have no natural time order as in the original test, so the hospital-matched comparison and reorderings help define what this cohort could resolve.
+Five-factor FarmTest + BH found about nine more true differences per dataset than Welch + BH in the baseline simulation. Mean FDP rose from `r pct(100*welch_base$mean_fdp)` to `r pct(100*farm_base$mean_fdp)`, exceeding the 5% target. Raising the rank to fifty added about one true discovery and 45 false ones.
 
-**How much does factor adjustment change the gene list?** Each bar follows the genes flagged by FarmTest + BH, showing which Welch also flagged and whether the two tests put the higher mean in the same group.
+The Wald test often missed changes in a single direction. In the tumors we found insufficient evidence of different five-factor spaces. Even with common directions, estimated factor contributions can differ between samples and change a gene's adjusted mean difference.
 
-```{r gene-agreement, results='asis'}
-agreement_file <- tempfile("farmtest-agreement-", fileext = ".png")
-ggplot2::ggsave(agreement_file, plot_er_agreement(er_summary$agreement),
-                width = 11.5, height = 6.7, units = "in", dpi = 180, bg = "white")
-cat(sprintf("\\begin{center}\n\\includegraphics[width=.68\\linewidth]{\\detokenize{%s}}\n\\end{center}\n",
-            normalizePath(agreement_file, winslash = "/")))
+```{r gene-agreement, fig.width=10.5, fig.height=4.6, out.width="80%", fig.align="center"}
+plot_er_agreement(er_summary$agreement) +
+  labs(title = NULL, subtitle = NULL, caption = NULL)
 ```
 
-From 5 to 50 factors, FarmTest added 152 calls on balance, but the number agreeing with Welch in direction and significance fell from 206 to 194. Agreement measures sensitivity to the analysis choices. The true gene effects in these tumors are unknown.
+Figure 5. Agreement with Welch among genes selected by FarmTest on deposited expression. Both tests used ordinary 5% BH. Direction refers to which ER group had higher expression.
 
-**Our conclusion for GSE7390.** Walter's simulation detected perpendicular spaces reliably and often missed partial changes. In Ethan's baseline simulation, five-factor FarmTest + BH found more true signals than Welch but exceeded the 5% target. Raising the fit to fifty factors added many false calls. In the tumors, the weak evidence for a structural difference and the growth in the adjusted gene list answer separate questions. We report Welch + BH for observed ER-group differences and give FarmTest as a sensitivity analysis. Selecting and testing the panel in the same cohort makes the results exploratory.
+From five to fifty factors, agreement with Welch in significance and direction fell from 206 to 194 genes. Our simulation set ER− means to zero, so it cannot resolve which reference is preferable in tumors. We use the 388 Welch + BH findings to describe ER associations and FarmTest to assess sensitivity to adjustment. Selection and testing in one cohort make these findings exploratory.
 
-## Data and methods cited
+# 7. Future work
+
+We would estimate the Wald false-alarm rate with 62 observations per group, shared directions and unequal factor strengths. For FarmTest, we would add identical nonzero baselines to both groups and compare power and FDP across references. An independent cohort could test whether the gene differences persist on a fixed panel.
+
+# References
 
 \begingroup\small\setlength{\parskip}{2pt}
 
@@ -474,15 +565,17 @@ From 5 to 50 factors, FarmTest added 152 calls on balance, but the number agreei
 
 [3] Fan et al. (2019). [FarmTest: Factor-adjusted robust multiple testing with approximate false discovery control](https://yuan-ke.github.io/files/FarmTest.pdf).
 
-[4] Bose et al. (2021). [FarmTest: An R package for factor-adjusted robust multiple testing](https://journal.r-project.org/articles/RJ-2021-023/). We used package version 2.2.0.
+[4] Bose et al. (2021). [FarmTest: An R package for factor-adjusted robust multiple testing](https://journal.r-project.org/articles/RJ-2021-023/). R package version 2.2.0.
+
+[5] Benjamini, Y. and Hochberg, Y. (1995). [Controlling the false discovery rate: A practical and powerful approach to multiple testing](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x).
 
 \endgroup
 
 \newpage
 
-# Appendix · How the false-call estimate is calculated
+# Appendix A. Estimating false discoveries in the tumors
 
-The main results use the same ordinary BH decision rule for Welch and FarmTest. This table follows the deposited-scale FarmTest fits across ranks. It records both the p-value cutoff that produced each list and the separate estimate of how many null genes passed it.
+For the deposited expression values, the table follows the FarmTest fits after ordinary BH selection. The median standard error (SE) and median absolute adjusted difference are in expression units. The cutoff is the largest raw p-value selected by BH. The final columns estimate false discoveries among those selected genes.
 
 ```{r rank-diagnostics, results='asis'}
 rank_table <- er_summary$diagnostics
@@ -491,52 +584,78 @@ stopifnot(identical(rank_table$k, c(5L, 10L, 20L, 50L)))
 display <- with(rank_table, data.frame(k, sprintf("%.3f", se), sprintf("%.3f", effect),
                 discoveries, large_p, sprintf("%.5f", p_cutoff),
                 sprintf("%.2f", estimated_false_discoveries), pct(estimated_FDP_pct)))
-print_table(display, c("Rank", "SE*", "|Effect|*", "Flagged", "p > .05", "Cutoff",
+print_table(display, c("Rank", "SE", "|Effect|", "Flagged", "p > .05", "Cutoff",
                        "Est. false", "Est. FDP"), rep("r", 8))
 ```
 
-*SE and absolute adjusted effect are medians across the same 1,000 genes, in expression units. Cutoff is the largest raw p-value BH kept.*
+The lists at five and fifty factors shared 532 genes. Of the original 643, 111 dropped out and 263 others entered, giving 795 at fifty factors. The increase of 152 therefore hides substantial turnover.
 
-At ranks five and fifty the two lists shared 532 genes. Of the original 643 calls, 111 dropped out and 263 others entered, giving 795 calls at rank fifty. The change in list length therefore combines additions and removals.
+## A.1 Worked calculation
 
-**Where do 11 and 8 come from?** At rank five, the ordinary BH boundary was \(.05\times643/1000=.03215\). The largest raw p-value that passed was .03196. To estimate errors *after* selection, we used a separate calculation. A calibrated null p-value exceeds .05 about 95% of the time. There were 326 p-values above .05, so our estimate of the number of true nulls was \(326/.95\approx343\). If those null p-values are uniformly distributed, the fraction expected below the cutoff is .03196. That gives \(343\times.03196\approx10.97\) estimated false calls (1.71% of 643). At rank fifty the cutoff rose to .03938, but only 193 p-values exceeded .05. The same calculation gives **8.00** estimated false calls (1.01% of 795). Weak effects can produce large p-values, and underestimated standard errors can make null p-values too small.
+At five factors, the BH boundary was \(0.05\times643/1000=0.03215\). The largest observed p-value that passed was 0.03196. We used this observed cutoff \(t\) to estimate how many true nulls might have passed.
 
-**What can we conclude?** Under the pooled reference, the list also grows from 195 to 354, yet the estimated false count rises from 6.88 to 10.24. On the deposited scale, the same calculation for Welch gives about 10.75 estimated false calls among 388 (2.77%). All of these estimates use the p-values that produced the list. We cannot count which additional genes are truly different in these tumors.
+A uniform null p-value exceeds 0.05 with probability 0.95. Of the 1,000 p-values, 326 exceeded 0.05. Dividing by 0.95 gives an estimate of about 343 true nulls. Under uniformity, the fraction expected below a fixed cutoff \(t\) is \(t\). Substituting the observed cutoff gives
+\[
+ \widehat V=\frac{326}{0.95}(0.03196)\approx10.97,\qquad
+ \widehat{\mathrm{FDP}}=\frac{10.97}{643}\approx1.71\%.
+\]
+At fifty factors the cutoff rose to 0.03938, but only 193 p-values exceeded 0.05. The corresponding estimate was \(193(0.03938)/0.95\approx8.00\), or 1.01% of the 795 discoveries. The estimated number of true nulls fell enough to outweigh the higher cutoff.
 
-**Two checks at rank five.** Keeping the fitted factor corrections and standard errors fixed while exchanging the final Huber locations for ordinary means preserved all 643 deposited-scale BH calls. Changing the decision rule on the same FarmTest p-values did affect the list. The package's adaptive rule selected 731 genes and estimated its FDP at 4.96%. These checks isolate the final mean estimate and the cutoff as two separate choices.
+This calculation uses the same p-values that produced the list. If standard errors are too small, even equal-mean genes can have small p-values, reducing the estimated null count. Under the pooled reference, the estimated number of false calls instead rose from 6.88 to 10.24. Welch gave about 10.75 among 388 (2.77%). The actual number of mistakes in the tumors is unknown.
+
+## A.2 Robust locations and the decision rule
+
+At five factors, substituting ordinary means for the final Huber locations while holding the fitted corrections and standard errors fixed preserved all 643 deposited-scale BH selections. This isolates just the last use of Huber locations. The covariance and regression still used robust estimation.
+
+Changing the cutoff on the same FarmTest p-values had a larger effect. The package's adaptive rule selected 731 genes and estimated an FDP of 4.96% at its boundary. The 643-gene list used ordinary BH. These represent two decisions from the same fitted tests.
 
 \newpage
 
-# Appendix · The baseline at every fitted rank
+# Appendix B. Baseline results by fitted rank
 
-Each method saw the same `r B` simulated pairs of groups, with 50 truly shifted genes. Each line averages outcomes over the repeats. Calls, true and false are average counts. FDP and power are percentages. The SD and Monte Carlo SE of FDP are in percentage points.
+Every method used the same `r B` simulated pairs of groups with 50 true differences. Calls, true discoveries and false discoveries are average counts per dataset. Power and FDP are percentages. SD and Monte Carlo SE are in percentage points.
 
 ```{r calibrated-baseline-table, results='asis'}
 b <- subset(cal$summary, scenario == "low_alignment")
 b <- b[order(match(b$method, c("Welch + BH","FarmTest + BH","FarmTest")),b$rank), ]
 print_table(with(b, data.frame(method, ifelse(is.na(rank), "---", rank),
                                sprintf("%.1f", mean_calls), sprintf("%.1f", mean_true),
-                               sprintf("%.1f", mean_false), one(mean_power), one(mean_fdp),
-                               one(sd_fdp), sprintf("%.2f",100*mcse_fdp))),
+                               sprintf("%.1f", mean_false), percent1(mean_power), percent1(mean_fdp),
+                               percent1(sd_fdp), sprintf("%.2f",100*mcse_fdp))),
             c("Method", "Rank", "Calls", "True", "False", "Power", "FDP", "SD", "MC SE"),
             c("l",rep("r",8)))
 ```
 
-**Reading across a row.** True plus false gives the average length of the list, up to rounding. Power divides the true discoveries by the 50 real shifts. For mean FDP we give each repeat equal weight, irrespective of how many genes it flags. Dividing the table's average false count by its average list length weights long lists more heavily and can give a different answer.
+We gave each dataset equal weight when averaging FDP. Dividing average false calls by average total calls would give longer lists more weight. SD measures variation between datasets. Monte Carlo SE measures uncertainty in the average.
 
-**Reading down a column.** Start with Welch and five-factor FarmTest + BH to compare the two tests under ordinary BH. Then compare both FarmTest rows at five factors to see the effect of its adaptive cutoff. Rank zero keeps the robust estimates and the normal-reference test, and skips factor subtraction. Higher ranks remove successively more directions in each population.
+The two FarmTest rows at a given rank use the same p-values with different cutoffs. Rank zero retains robust estimates and a normal reference, so it can differ from Welch even without factor adjustment.
 
-**How closely did the simulation match the tumor PCA?** On the 500 standardized genes used for calibration, the first five PCs explained `r sprintf("%.1f%% and %.1f%%",cal_pca$empirical_pc5_pct[1],cal_pca$empirical_pc5_pct[2])` of the observed ER+ and ER− variation. When we fitted PCA anew to the simulated samples of 134 and 64 patients, the five-PC shares averaged `r sprintf("%.1f%% and %.1f%%",cal_pca$mean_sample_pc5_pct[1],cal_pca$mean_sample_pc5_pct[2])`. A fitted PC picks the direction that explains the most variation in that sample, including incidental variation. The simulation preserves the higher concentration in ER− but gives somewhat higher in-sample shares in both groups.
+## B.1 Comparing PCA percentages
 
-In the saved `farmtest_gene_mean_simulation.rds` object, `summary` gives the discovery counts for all eight settings. The first baseline dataset and its true gene effects are stored together in `example`.
+Each row uses five components. The first three rows use the same 500 standardized genes. The last row uses the 1,000 genes from the tumor analysis in their original units.
+
+```{r pca-check, results='asis'}
+panel <- subset(panels, panel == "alternating_1000")
+pc_shares <- rbind(cal_pca$empirical_pc5_pct, cal_pca$generator_pc5_pct,
+                   cal_pca$mean_sample_pc5_pct, panel$first5_pct)
+print_table(data.frame(source = c("Observed, standardized", "Model population",
+                                 "Simulated sample average", "Observed, deposited scale"),
+                       genes = c("500", "500", "500", "1,000"),
+                       positive = pct(pc_shares[, 1]), negative = pct(pc_shares[, 2])),
+            c("Data", "Genes", "ER+ first 5 PCs", "ER- first 5 PCs"), c("l", "r", "r", "r"))
+```
+
+The first row describes the observations used to choose the loadings. For the second, we replaced residual correlations by independent gene noise, retaining each gene's variance. The eigenvalues of that model covariance give the population percentages. In the third row, PCA was fitted anew to each random sample. Its directions maximize variation in that sample, so they also capture chance patterns. This helps explain why the fitted shares exceed the population shares.
+
+Changing the panel or the units changes the total variance in the denominator. Power uses a different denominator altogether. It measures how many of the truly shifted genes the test finds.
 
 \newpage
 
-# Appendix · Earlier 80-gene benchmark
+# Appendix C. Earlier 80-gene simulation
 
-To find out whether adjustment improves detection, we need to know which genes truly differ. We extend Ethan's three-factor simulation to two groups of 50 and 40 observations on the same 80 genes. We shift the means of selected genes in group one and keep every mean at zero in group two. Every flagged gene can then be checked against the truth.
+The earlier experiment used two groups of 50 and 40 observations on the same 80 genes. Group two had mean zero for every gene. In group one, the nonzero differences alternated between positive and negative values. The smaller experiment asked how adjustment performed with strong factors and heavy-tailed errors.
 
-Within each setting we fix the true means and loadings, then draw fresh factor scores and heavy-tailed \(t_3\) errors for each dataset. The baseline gives adjustment a favorable case with three strong shared factors. The other settings change one ingredient at a time. Reducing the loading scale from 2 to 0.4 weakens the contribution of each factor fivefold. Adding outliers gives selected patients an eight-unit spike in each gene with random signs, so the extra contamination preserves the intended means in expectation.
+We kept the means and loadings fixed within each setting and drew fresh standard normal factor scores and independent \(t_3\) errors for each dataset. These errors have finite variance but infinite fourth moment, so this experiment tests robustness beyond the fourth-moment condition discussed in Section 2. We generated three common factors. Reducing the loading scale from 2 to 0.4 divided each loading by five. In the outlier settings, selected observations received an eight-unit spike with an independently chosen sign for each gene.
 
 ```{r design-table, results='asis'}
 print_table(data.frame(gsub("_", " ", plan$scenario), plan$n_nonzero,
@@ -546,35 +665,25 @@ print_table(data.frame(gsub("_", " ", plan$scenario), plan$n_nonzero,
             c("l", rep("r", 4)))
 ```
 
-Every method sees the same patients. Welch + BH runs once per dataset. FarmTest fits ranks **0, 3 and 8**. From each fit we score both the package's native rule and ordinary BH on its raw p-values. Rank 3 matches the truth. Rank 8 tests what happens when five extra directions are removed. Welch + BH versus FarmTest + BH isolates the choice of gene test. Native FarmTest versus FarmTest + BH isolates the choice of cutoff for the same fitted p-values.
+We generated 100 datasets per setting. Welch + BH used the original measurements. FarmTest used ranks 0, 3 and 8 with both the package's adaptive rule and ordinary BH. Three matched the number of generated factors. Eight allowed five extra directions.
 
-**What counts as success?** If a method flags 12 genes and two have truly equal means, its realized false discovery proportion (FDP) is \(2/12=16.7\%\). The remaining ten calls are true discoveries. If 20 genes really differ, the method found half of them, giving power \(10/20=50\%\). An empty list has FDP zero. In the global null, power is undefined and the mean FDP is the chance of making any call.
+For example, if 20 genes truly differ and a method selects 12 genes including two false discoveries, its FDP is \(2/12=16.7\%\) and its power is \(10/20=50\%\). If all means are equal, any discovery is false. The average FDP then estimates the chance of making at least one discovery.
 
-We average FDP over 100 datasets for each setting, method and rank. This estimates its false discovery rate in that setting. The SD shows how much FDP varies between datasets. Dividing that SD by ten gives the Monte Carlo standard error of the average. We judge an adjustment by how many more genuine signals it finds at a comparable mean FDP.
+\newpage
 
-```{r mean-status, results='asis'}
-cat("**Run status.** All eight settings have 100 completed datasets.")
-```
+## C.1 Results of the 80-gene simulation
 
-```{r mean-readout, results='asis'}
-cat("\n\n\\newpage\n\n## Results of the 80-gene benchmark\n\n")
+```{r mean-readout, include=FALSE}
 baseline <- subset(sim$summary, scenario == "strong_baseline")
 welch <- subset(baseline, method == "Welch + BH")
 factor_bh <- subset(baseline, method == "FarmTest + BH" & rank == 3)
 native <- subset(baseline, method == "FarmTest" & rank == 3)
 overfit <- subset(baseline, method == "FarmTest + BH" & rank == 8)
-cat(sprintf(paste("In the strong-factor baseline, 20 of the 80 genes truly differed.",
-  "Welch + BH found %.1f of the 20 on average (%s power), with mean FDP %s.",
-  "FarmTest + BH at the true rank found %.1f (%s power), with mean FDP %s.",
-  "Their dataset-to-dataset FDP standard deviations were %.1f and %.1f percentage points, respectively.\n\n"),
-  welch$mean_true, pct(100*welch$mean_power), pct(100*welch$mean_fdp),
-  factor_bh$mean_true, pct(100*factor_bh$mean_power), pct(100*factor_bh$mean_fdp),
-  100*welch$sd_fdp, 100*factor_bh$sd_fdp))
-cat(sprintf(paste("Changing only the cutoff to native FarmTest at rank three gave %s power and %s mean FDP.",
-  "Keeping ordinary BH and raising the fitted rank from three to eight gave %s power and %s mean FDP.\n\n"),
-  pct(100*native$mean_power), pct(100*native$mean_fdp),
-  pct(100*overfit$mean_power), pct(100*overfit$mean_fdp)))
 ```
+
+With three strong factors and 20 true differences, Welch + BH found `r sprintf("%.1f",welch$mean_true)` of the 20 on average (`r pct(100*welch$mean_power)` power) with `r pct(100*welch$mean_fdp)` mean FDP. At the true rank, FarmTest + BH found `r sprintf("%.1f",factor_bh$mean_true)` (`r pct(100*factor_bh$mean_power)` power) with `r pct(100*factor_bh$mean_fdp)` mean FDP. Their FDP standard deviations were `r sprintf("%.1f and %.1f",100*welch$sd_fdp,100*factor_bh$sd_fdp)` percentage points, respectively.
+
+The package's adaptive rule at rank three gave `r pct(100*native$mean_power)` power and `r pct(100*native$mean_fdp)` mean FDP. Keeping ordinary BH and raising the fitted rank to eight gave `r pct(100*overfit$mean_power)` power and `r pct(100*overfit$mean_fdp)` mean FDP.
 
 ```{r mean-figure, fig.width=7.3, fig.height=3.4, out.width="100%"}
 #use one row per decision rule in each setting and measure
@@ -583,43 +692,33 @@ labels <- c("Baseline", "Fewer signals", "All means equal", "Weaker signals",
             "Stronger signals", "Two outliers", "Six outliers", "Weak factors")
 s$setting <- factor(s$scenario, levels = rev(plan$scenario), labels = rev(labels))
 s$method <- factor(s$method, levels = c("Welch + BH", "FarmTest + BH", "FarmTest"))
-plot_data <- rbind(transform(s, metric = "Mean FDP", value = mean_fdp),
-                   transform(s, metric = "Power", value = mean_power))
-plot_data$metric <- factor(plot_data$metric, levels = c("Mean FDP", "Power"))
-ggplot2::ggplot(subset(plot_data, is.finite(value)),
-                ggplot2::aes(value, setting, colour=method, shape=method)) +
-  ggplot2::geom_vline(data=data.frame(metric="Mean FDP", target=.05),
-                      ggplot2::aes(xintercept=target), linetype=2, colour="grey45") +
-  ggplot2::geom_point(position=ggplot2::position_dodge(width=.55, orientation="y"), size=2.0) +
-  ggplot2::facet_wrap(~metric, scales="free_x") +
-  ggplot2::expand_limits(x=0) +
-  ggplot2::scale_x_continuous(labels=scales::label_percent(accuracy=1)) +
-  ggplot2::scale_colour_manual(values=c("#303030","#007279","#994711")) +
-  ggplot2::labs(x=NULL, y=NULL, colour=NULL, shape=NULL) +
-  ggplot2::theme_bw(base_size=10) +
-  ggplot2::theme(legend.position="top", panel.grid.minor=ggplot2::element_blank())
+plot_data <- pivot_longer(s, c(mean_fdp, mean_power), names_to = "metric", values_to = "value")
+plot_data$metric <- factor(plot_data$metric, c("mean_fdp", "mean_power"), c("Mean FDP", "Power"))
+fdp_target <- data.frame(metric = "Mean FDP", cutoff = 0.05)
+
+ggplot(subset(plot_data, is.finite(value)), aes(value, setting, colour = method, shape = method)) +
+  geom_vline(data = fdp_target, aes(xintercept = cutoff), linetype = "dashed", colour = "red") +
+  geom_point(position = position_dodge(width = 0.55, orientation = "y"), size = 2) +
+  facet_wrap(~metric, scales = "free_x") +
+  expand_limits(x = 0) +
+  scale_x_continuous(labels = scales::label_percent(accuracy = 1)) +
+  scale_colour_manual(values = method_colors) +
+  labs(x = NULL, y = NULL, colour = NULL, shape = NULL) +
+  theme_classic(base_size = 10) +
+  theme(legend.position = "top")
 ```
 
-```{r mean-interpretation, results='asis'}
-cat("*FarmTest uses three factors in this figure. The dashed line is the 5% mean-FDP target.",
-    "Power is undefined when all means are equal. The summary in the pilot simulation R object includes all ranks and Monte Carlo standard errors.*\n\n")
+Figure 6. Both FarmTest methods use three factors. The dashed line marks the 5% mean FDP target. Power is undefined when all means are equal. Each point averages 100 datasets.
+
+```{r mean-interpretation, include=FALSE}
 weak <- subset(sim$summary, scenario == "weak_factors" & method == "FarmTest + BH" & rank == 3)
 weak_welch <- subset(sim$summary, scenario == "weak_factors" & method == "Welch + BH")
 contaminated <- subset(sim$summary, scenario == "six_outliers" & method == "FarmTest + BH" & rank == 3)
 null <- subset(sim$summary, scenario == "global_null")
-any_calls <- round(100 * null$mean_fdp)
-cat(sprintf(paste("With weak factors, Welch + BH found %s of the signals at %s mean FDP.",
-                  "FarmTest + BH at rank three found %s at %s.",
-                  "With six contaminated observations per group, the same adjustment recovered only",
-                  "%s of the true signals despite a mean FDP of %s. A low false fraction alone can",
-                  "therefore describe a list that missed most signals.\n\nWhen all 80 means were equal, any call was false. Welch + BH made at least",
-                  "one call in %d of 100 datasets, FarmTest + BH in %d, and native FarmTest in %d",
-                  "(both FarmTest comparisons at rank three)."),
-    pct(100*weak_welch$mean_power), pct(100*weak_welch$mean_fdp),
-    pct(100*weak$mean_power), pct(100*weak$mean_fdp),
-    pct(100*contaminated$mean_power), pct(100*contaminated$mean_fdp),
-    any_calls[null$method == "Welch + BH"],
-    any_calls[null$method == "FarmTest + BH" & !is.na(null$rank) & null$rank == 3],
-    any_calls[null$method == "FarmTest" & !is.na(null$rank) & null$rank == 3]))
-
+null <- subset(null, is.na(rank) | rank == 3)
+any_calls <- setNames(round(100 * null$mean_fdp), null$method)
 ```
+
+With weak factors, Welch + BH found `r pct(100*weak_welch$mean_power)` of the true differences at `r pct(100*weak_welch$mean_fdp)` mean FDP. FarmTest + BH found `r pct(100*weak$mean_power)` at `r pct(100*weak$mean_fdp)` mean FDP. With six outliers per group, FarmTest + BH recovered only `r pct(100*contaminated$mean_power)` of the signals despite a mean FDP of `r pct(100*contaminated$mean_fdp)`. A short list that misses most true differences can still have a low false discovery proportion.
+
+When all 80 means were equal, Welch + BH made at least one false discovery in `r any_calls["Welch + BH"]` of 100 datasets. At rank three, FarmTest + BH did so in `r any_calls["FarmTest + BH"]` datasets and the package's adaptive rule in `r any_calls["FarmTest"]`.

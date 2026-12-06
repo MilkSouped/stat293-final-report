@@ -92,14 +92,12 @@ equal_size_pca <- function(panel, draws) {
   }
   positive_equal_size <- apply(curves, 2, stats::median)
 
-  #save all ranks and show the four used in the talk
-  results <- data.frame(
+  data.frame(
     PCs = 1:50,
     ER_positive_full_pct = positive_full,
     ER_positive_equal_n_median_pct = positive_equal_size,
     ER_negative_full_pct = negative_full
   )
-  results
 }
 
 held_out_pca <- function(expression, patients) {
@@ -137,9 +135,11 @@ held_out_pca <- function(expression, patients) {
       target <- held_out[, panel, drop = FALSE]
       all_gene_fit <- reconstruct(training, held_out)[, panel, drop = FALSE]
       panel_fit <- reconstruct(training[, panel, drop = FALSE], target)
-      errors[group, "baseline"] <- errors[group, "baseline"] + sum(target^2)
-      errors[group, "all_genes"] <- errors[group, "all_genes"] + sum((target - all_gene_fit)^2)
-      errors[group, "panel"] <- errors[group, "panel"] + sum((target - panel_fit)^2)
+      #add this fold's squared errors to the three running totals
+      fold_errors <- c(baseline = sum(target^2),
+                       all_genes = sum((target - all_gene_fit)^2),
+                       panel = sum((target - panel_fit)^2))
+      errors[group, ] <- errors[group, ] + fold_errors
     }
   }
 
@@ -147,8 +147,9 @@ held_out_pca <- function(expression, patients) {
   baseline <- errors[, "baseline"]
   all_gene_r2 <- 100 * (1 - errors[, "all_genes"] / baseline)
   panel_r2 <- 100 * (1 - errors[, "panel"] / baseline)
-  results <- data.frame(
-    ER = groups, patients = as.integer(table(factor(patients$ER, levels = groups))),
+  group_sizes <- table(patients$ER)
+  data.frame(
+    ER = groups, patients = as.integer(group_sizes[groups]),
     folds = 10, PCs = 3, selected_targets_per_fold = 1000,
     heldout_target_energy = baseline,
     all_gene_fit_captured_energy = baseline - errors[, "all_genes"],
@@ -156,30 +157,32 @@ held_out_pca <- function(expression, patients) {
     all_gene_fit_r2_pct = all_gene_r2, selected_fit_r2_pct = panel_r2,
     gain_percentage_points = panel_r2 - all_gene_r2
   )
-  results
 }
 
 compare_loading_spaces <- function(panel) {
   source("loading_space_wald.R", local = TRUE)
   expression <- as.matrix(panel[, -(1:3)])
-  groups <- list(which(panel$ER == "neg"), which(panel$ER == "pos"))
+  negative <- which(panel$ER == "neg")
+  positive <- which(panel$ER == "pos")
+  groups <- list(negative, positive)
   hospital <- panel$hospital
-  sites <- sort(unique(hospital))
-  site_count <- function(ids) as.integer(table(factor(hospital[ids], levels = sites)))
-  negative_counts <- site_count(groups[[1]])
-  positive_counts <- site_count(groups[[2]])
-  quotas <- setNames(pmin(negative_counts, positive_counts), sites)
+
+  #each hospital contributes the same number of er- and er+ tumors
+  counts <- table(hospital, panel$ER)
+  sites <- rownames(counts)
+  quotas <- pmin(counts[, "neg"], counts[, "pos"])
   n <- sum(quotas)
 
-  #divide the available er+ patients into two disjoint samples for the control
-  capacity <- positive_counts %/% 2L
+  #each er+ control group can take at most half the patients from each hospital
+  capacity <- counts[, "pos"] %/% 2L
   target <- n * capacity / sum(capacity)
   control_quotas <- floor(target)
+  #give leftover places to the hospitals with the largest fractional shares
   remaining <- n - sum(control_quotas)
   add <- order(target - control_quotas, decreasing = TRUE)[seq_len(remaining)]
   control_quotas[add] <- control_quotas[add] + 1L
   stopifnot(sum(control_quotas) == n, all(control_quotas <= capacity))
-  print(data.frame(hospital = sites, ER_neg = negative_counts, ER_pos = positive_counts,
+  print(data.frame(hospital = sites, ER_neg = counts[, "neg"], ER_pos = counts[, "pos"],
                    per_group_primary = quotas, per_group_ER_positive_control = control_quotas),
         row.names = FALSE)
 
@@ -194,13 +197,18 @@ compare_loading_spaces <- function(panel) {
     stopifnot(!anyNA(ids), identical(rows$within_group_order, seq_along(ids)))
     ids
   })
-  stopifnot(identical(lengths(groups), c(64L, 134L)), n == 62L,
-            all(matched[[1]] %in% groups[[1]]), all(matched[[2]] %in% groups[[2]]),
-            all(site_count(matched[[1]]) == quotas), all(site_count(matched[[2]]) == quotas))
+  stopifnot(length(negative) == 64L, length(positive) == 134L, n == 62L,
+            all(matched[[1]] %in% negative), all(matched[[2]] %in% positive))
+  for (ids in matched) {
+    matched_counts <- table(factor(hospital[ids], levels = sites))
+    stopifnot(all(matched_counts == quotas))
+  }
 
   #center each gene within er group and divide by its pooled within-group sd
   centered <- expression
-  for (ids in groups) centered[ids, ] <- scale(expression[ids, , drop = FALSE], scale = FALSE)
+  for (ids in groups) {
+    centered[ids, ] <- scale(expression[ids, , drop = FALSE], scale = FALSE)
+  }
   pooled_sd <- sqrt(colSums(centered^2) / (nrow(expression) - 2))
   stopifnot(all(is.finite(pooled_sd)), all(pooled_sd > 0))
   standardized <- sweep(centered, 2, pooled_sd, "/")
@@ -260,7 +268,7 @@ compare_loading_spaces <- function(panel) {
     })
   }
 
-  #reuse the original order of random draws so the redraws match the slides
+  #use the same seed and draw order as the original analysis
   set.seed(29301)
   redraws <- vector("list", 500)
   scores <- data.frame(cross_ER = numeric(500), within_positive = numeric(500))
@@ -272,7 +280,7 @@ compare_loading_spaces <- function(panel) {
     #sample both er+ groups at once so no patient appears in both
     first <- second <- integer(0)
     for (j in seq_along(sites)) {
-      available <- groups[[2]][hospital[groups[[2]]] == sites[j]]
+      available <- positive[hospital[positive] == sites[j]]
       count <- control_quotas[j]
       chosen <- available[sample.int(length(available), 2L * count)]
       first <- c(first, chosen[seq_len(count)])
@@ -302,21 +310,22 @@ compare_loading_spaces <- function(panel) {
     p90 = c(NA, vapply(scores, quantile, numeric(1), probs = 0.90))
   )
 
-  #compare the redraw p-values with the original p-value for each group and rank
-  draws <- do.call(rbind, redraws)
-  by_design <- split(draws, list(draws$design, draws$split_panel, draws$rank))
-  sensitivity <- lapply(by_design, function(group) {
-    ref <- primary$scale == "common_SD" & primary$split_panel == group$split_panel[1] &
-      primary$rank == group$rank[1]
-    p <- group$nominal_p
-    data.frame(design = group$design[1], split_panel = group$split_panel[1], rank = group$rank[1],
-               repetitions = nrow(group), feasible = sum(group$feasible),
-               below_05 = sum(p < .05), pct_below_05 = 100 * mean(p < .05),
-               at_least_as_small_as_primary = sum(p <= primary$nominal_p[ref]),
-               min_p = min(p), median_p = median(p), max_p = max(p),
-               min_condition = min(group$condition_number),
-               median_condition = median(group$condition_number),
-               max_condition = max(group$condition_number))
-  })
-  list(primary = primary, overlap = results, sensitivity = do.call(rbind, sensitivity))
+  #compare each redraw with the original test for that group and rank
+  reference <- primary |>
+    dplyr::filter(scale == "common_SD") |>
+    dplyr::select(split_panel, rank, original_p = nominal_p)
+  sensitivity <- dplyr::bind_rows(redraws) |>
+    dplyr::left_join(reference, by = c("split_panel", "rank")) |>
+    dplyr::summarise(
+      repetitions = dplyr::n(), feasible = sum(feasible),
+      below_05 = sum(nominal_p < 0.05), pct_below_05 = 100 * mean(nominal_p < 0.05),
+      at_least_as_small_as_primary = sum(nominal_p <= original_p),
+      min_p = min(nominal_p), median_p = median(nominal_p), max_p = max(nominal_p),
+      min_condition = min(condition_number), median_condition = median(condition_number),
+      max_condition = max(condition_number),
+      .by = c(design, split_panel, rank)
+    ) |>
+    dplyr::arrange(rank, split_panel, design)
+  rownames(sensitivity) <- with(sensitivity, paste(design, split_panel, rank, sep = "."))
+  list(primary = primary, overlap = results, sensitivity = sensitivity)
 }

@@ -16,7 +16,8 @@ prepare_tumor_data <- function() {
     values <- scan(text = entry, what = "", sep = "\t", quiet = TRUE)[-1]
     substring(values, nchar(name) + 3L)
   }
-  er <- unname(c("0" = "neg", "1" = "pos")[characteristic("er")])
+  er_codes <- c("0" = "neg", "1" = "pos")
+  er <- unname(er_codes[characteristic("er")])
   patients <- data.frame(sample_id = colnames(probes), ER = er, hospital = characteristic("hospital"))
   stopifnot(!anyNA(er), !anyDuplicated(patients$sample_id))
 
@@ -24,16 +25,22 @@ prepare_tumor_data <- function() {
   mapping <- utils::read.csv("data/gpl96_gene_mapping.csv", colClasses = "character")
   stopifnot(!anyDuplicated(mapping$probe_id), setequal(mapping$probe_id, rownames(probes)))
   mapping <- mapping[match(rownames(probes), mapping$probe_id), ]
-  mapping <- mapping[mapping$unambiguous == "TRUE" & !startsWith(mapping$probe_id, "AFFX-"), ]
+  mapping <- subset(mapping, unambiguous == "TRUE" & !startsWith(probe_id, "AFFX-"))
   by_gene <- split(mapping$probe_id, mapping$entrez_gene_id)
   by_gene <- by_gene[order(as.integer(names(by_gene)))]
 
   #when several probes measure one gene, take their median within each tumor
-  expression <- vapply(by_gene, function(ids) {
-    if (length(ids) == 1L) return(probes[ids, ])
-    apply(probes[ids, , drop = FALSE], 2, stats::median)
-  }, numeric(ncol(probes)))
+  expression <- matrix(NA_real_, nrow = ncol(probes), ncol = length(by_gene))
   rownames(expression) <- patients$sample_id
+  colnames(expression) <- names(by_gene)
+  for (j in seq_along(by_gene)) {
+    ids <- by_gene[[j]]
+    if (length(ids) == 1) {
+      expression[, j] <- probes[ids, ]
+    } else {
+      expression[, j] <- apply(probes[ids, ], 2, median)
+    }
+  }
 
   #the groups alternate picks until they have 1000 different genes
   positive <- apply(expression[er == "pos", ], 2, stats::var)
@@ -41,19 +48,22 @@ prepare_tumor_data <- function() {
   ids <- colnames(expression)
   picks <- select_gene_panel(positive, negative, ids)
   picked_ids <- ids[picks]
+  #keep each gene symbol once, even when several probes share it
   symbols <- split(mapping$gene_symbol, mapping$entrez_gene_id)
+  gene_names <- vapply(symbols[picked_ids], function(x) {
+    names_found <- x[!is.na(x) & nzchar(x)]
+    paste(sort(unique(names_found)), collapse = "|")
+  }, character(1))
   selected <- data.frame(
     selection_order = seq_along(picks),
     nominated_by = rep(c("ER_positive", "ER_negative"), length.out = length(picks)),
     entrez_id = picked_ids,
-    gene_symbol = vapply(symbols[picked_ids], function(x) {
-      paste(sort(unique(x[!is.na(x) & nzchar(x)])), collapse = "|")
-    }, character(1)),
+    gene_symbol = gene_names,
     n_probes = lengths(by_gene[picked_ids]),
     ER_positive_variance = positive[picks], ER_negative_variance = negative[picks],
     ER_positive_rank = rank(-positive, ties.method = "first")[picks],
     ER_negative_rank = rank(-negative, ties.method = "first")[picks],
-    probe_sets = vapply(by_gene[picked_ids], paste, collapse = "|", character(1))
+    probe_sets = vapply(by_gene[picked_ids], paste, character(1), collapse = "|")
   )
   stopifnot(nrow(mapping) == 19923L, ncol(expression) == 12502L, length(picks) == 1000L,
             sum(er == "pos") == 134L, sum(er == "neg") == 64L)

@@ -1,13 +1,13 @@
-#source this file, then call run_loading_space_simulation()
-
+#each row gives the angles between the three pairs of loading directions
 structural_scenarios <- function() {
-  cases <- data.frame(
-    scenario = c("rotated_null", "near_tilt", "partial", "perpendicular"),
-    label = c("Same space, rotated basis", "One direction tilted 10 degrees",
-              "Two of three shared", "All directions perpendicular"),
-    common_space = c(TRUE, FALSE, FALSE, FALSE),
-    angle_1 = c(0, 0, 0, 90), angle_2 = c(0, 0, 0, 90), angle_3 = c(0, 10, 90, 90)
+  cases <- dplyr::tribble(
+    ~scenario,       ~label,                           ~common_space, ~angle_1, ~angle_2, ~angle_3,
+    "rotated_null",  "Same space, rotated basis",      TRUE,                 0,        0,        0,
+    "near_tilt",     "One direction tilted 10 degrees", FALSE,                0,        0,       10,
+    "partial",       "Two of three shared",            FALSE,                0,        0,       90,
+    "perpendicular", "All directions perpendicular",   FALSE,               90,       90,       90
   )
+  cases <- as.data.frame(cases)
   angles <- as.matrix(cases[, c("angle_1", "angle_2", "angle_3")])
   cases$overlap <- rowMeans(cospi(angles / 180)^2)
   cases
@@ -19,7 +19,8 @@ structural_loadings <- function(scenario, p = 80L) {
   cases <- structural_scenarios()
   i <- match(scenario, cases$scenario)
   stopifnot(length(i) == 1L, !is.na(i))
-  directions <- sqrt(2 / p) * cospi(outer(seq_len(p) - 0.5, 1:6) / p)
+  positions <- (seq_len(p) - 0.5)
+  directions <- sqrt(2 / p) * cospi(outer(positions, 1:6) / p)
   first <- directions[, 1:3]
   extra <- directions[, 4:6]
   #keep the three factor eigenvalues distinct and the same in every case
@@ -27,12 +28,15 @@ structural_loadings <- function(scenario, p = 80L) {
   b1 <- sweep(first, 2, strength, "*")
   if (cases$common_space[i]) {
     #turn the first two axes inside the same space and leave the third in place
-    rotation <- cbind(c(0, 1, 0), c(-1, 0, 0), c(0, 0, 1))
-    b2 <- b1 %*% rotation
+    b2 <- cbind(b1[, 2], -b1[, 1], b1[, 3])
   } else {
-    angles <- as.numeric(unlist(cases[i, c("angle_1", "angle_2", "angle_3")]))
-    second <- sweep(first, 2, cospi(angles / 180), "*") +
-      sweep(extra, 2, sinpi(angles / 180), "*")
+    #tilt each column toward its own perpendicular direction
+    angles <- c(cases$angle_1[i], cases$angle_2[i], cases$angle_3[i])
+    second <- first
+    for (j in 1:3) {
+      angle <- angles[j] / 180
+      second[, j] <- first[, j] * cospi(angle) + extra[, j] * sinpi(angle)
+    }
     b2 <- sweep(second, 2, strength, "*")
   }
   list(B1 = b1, B2 = b2)
@@ -54,7 +58,7 @@ run_loading_space_simulation <- function(n_replicates = 100L, seed = 294L, outpu
             is.finite(seed), seed == as.integer(seed))
   n_replicates <- as.integer(n_replicates)
   seed <- as.integer(seed)
-  for (pkg in c("aod", "fs")) {
+  for (pkg in c("aod", "dplyr", "fs")) {
     if (!requireNamespace(pkg, quietly = TRUE)) stop("install the R package ", pkg)
   }
   source("loading_space_wald.R", local = TRUE)
@@ -87,9 +91,9 @@ run_loading_space_simulation <- function(n_replicates = 100L, seed = 294L, outpu
         reject = test$nominal_p < alpha, fitted_overlap = overlap
       )
     }
-    by_case[[i]] <- do.call(rbind, draws)
+    by_case[[i]] <- dplyr::bind_rows(draws)
   }
-  replicates <- do.call(rbind, by_case)
+  replicates <- dplyr::bind_rows(by_case)
 
   #count rejections and give an exact binomial interval for each scenario
   case_results <- lapply(by_case, function(draws) {
@@ -101,7 +105,7 @@ run_loading_space_simulation <- function(n_replicates = 100L, seed = 294L, outpu
                ci_low = interval[1], ci_high = interval[2],
                mean_fitted_overlap = mean(draws$fitted_overlap))
   })
-  summary <- cbind(cases, do.call(rbind, case_results))
+  summary <- cbind(cases, dplyr::bind_rows(case_results))
   result <- list(
     complete = TRUE, settings = list(n_replicates = n_replicates, seed = seed,
                                       p = p, n = n, rank = rank, alpha = alpha,

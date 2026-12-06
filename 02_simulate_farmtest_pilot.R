@@ -2,7 +2,7 @@
 
 run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
                                  seed = 293L, output_file = NULL) {
-  #rank 3 matches the generator. include 30 in ranks to try 30 factors with 40 patients.
+  #each dataset has three true factors
   p <- 80L
   n_x <- 50L
   n_y <- 40L
@@ -30,7 +30,7 @@ run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
   }
 
   set.seed(seed)
-  #freeze the loadings once. new patients get new scores and errors on every repeat.
+  #keep the loadings fixed and draw new patients each time
   base_loadings <- matrix(runif(p * true_rank, -1, 1), nrow = p)
   scenarios <- simulation_scenarios()
   rows <- vector("list", nrow(scenarios) * n_replicates)
@@ -38,9 +38,10 @@ run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
   for (i in seq_len(nrow(scenarios))) {
     setting <- scenarios[i, ]
     loadings <- setting$loading_scale * base_loadings
-    #the first genes differ in alternating directions. all other contrasts are zero.
+    #alternate positive and negative shifts in the first few genes
     mu <- numeric(p)
-    mu[seq_len(setting$n_nonzero)] <- rep(c(1, -1), length.out = setting$n_nonzero) * setting$signal
+    shifted <- seq_len(setting$n_nonzero)
+    mu[shifted] <- setting$signal * rep(c(1, -1), length.out = length(shifted))
     message(setting$scenario, ": ", n_replicates, " datasets")
     for (replicate in seq_len(n_replicates)) {
       x <- simulate_group(n_x, mu, loadings, setting$outliers_per_group)
@@ -57,15 +58,19 @@ run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
     }
   }
 
-  replicates <- as.data.frame(dplyr::bind_rows(rows))
-  #score each dataset first. the sd is across datasets, in the same units as fdp.
+  replicates <- dplyr::bind_rows(rows)
+  #average the fdp across datasets and measure how much it varied
   summary <- replicates |>
     dplyr::group_by(scenario, method, rank) |>
     dplyr::summarise(
       n_replicates = dplyr::n(),
-      mean_discoveries = mean(discoveries), mean_false = mean(false), mean_true = mean(true),
-      mean_fdp = mean(fdp), sd_fdp = stats::sd(fdp), mcse_fdp = sd_fdp / sqrt(n_replicates),
-      mean_power = if (all(is.na(power))) NA_real_ else mean(power),
+      mean_discoveries = mean(discoveries),
+      mean_false = mean(false),
+      mean_true = mean(true),
+      mean_fdp = mean(fdp),
+      sd_fdp = stats::sd(fdp),
+      mcse_fdp = sd_fdp / sqrt(n_replicates),
+      mean_power = mean(power),
       .groups = "drop"
     )
   stopifnot(nrow(summary) == nrow(scenarios) * (1L + 2L * length(ranks)),
@@ -78,7 +83,7 @@ run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
     scenarios = scenarios, base_loadings = base_loadings, replicates = replicates,
     summary = as.data.frame(summary)
   )
-  #publish one complete result. a failed fit leaves the previous result alone.
+  #save only after every repeat finishes
   fs::dir_create(dirname(output_file))
   save_completed_run(result, output_file)
   message("saved ", output_file)
@@ -86,15 +91,19 @@ run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
 }
 
 simulation_scenarios <- function() {
-  #change one part of the strong-factor baseline in each row
-  data.frame(
-    scenario = c("strong_baseline", "fewer_signals", "global_null", "weaker_signal",
-                 "stronger_signal", "two_outliers", "six_outliers", "weak_factors"),
-    n_nonzero = c(20, 5, 0, 20, 20, 20, 20, 20),
-    signal = c(1, 1, 1, 0.6, 1.4, 1, 1, 1),
-    outliers_per_group = c(0, 0, 0, 0, 0, 2, 6, 0),
-    loading_scale = c(2, 2, 2, 2, 2, 2, 2, 0.4)
-  )
+  #each row changes one part of the baseline
+  dplyr::tribble(
+    ~scenario,         ~n_nonzero, ~signal, ~outliers_per_group, ~loading_scale,
+    "strong_baseline",         20,     1.0,                   0,            2.0,
+    "fewer_signals",            5,     1.0,                   0,            2.0,
+    "global_null",              0,     1.0,                   0,            2.0,
+    "weaker_signal",           20,     0.6,                   0,            2.0,
+    "stronger_signal",         20,     1.4,                   0,            2.0,
+    "two_outliers",            20,     1.0,                   2,            2.0,
+    "six_outliers",            20,     1.0,                   6,            2.0,
+    "weak_factors",            20,     1.0,                   0,            0.4
+  ) |>
+    as.data.frame()
 }
 
 simulate_group <- function(n, mu, loadings, n_outliers) {
@@ -134,8 +143,9 @@ fit_simulated_gene_tests <- function(x, y, ranks, alpha = 0.05) {
     welch_se[j] <- test$stderr
   }
   welch_bh <- stats::p.adjust(welch_p, method = "BH")
-  rows <- list(gene_results("Welch + BH", NA_integer_, colMeans(x) - colMeans(y),
-                            welch_se, welch_p, welch_bh, welch_bh <= alpha))
+  welch <- gene_results("Welch + BH", NA_integer_, colMeans(x) - colMeans(y),
+                        welch_se, welch_p, welch_bh, welch_bh <= alpha)
+  rows <- list(welch)
 
   for (r in ranks) {
     fit <- tryCatch(
@@ -151,14 +161,15 @@ fit_simulated_gene_tests <- function(x, y, ranks, alpha = 0.05) {
               all(raw_p >= 0 & raw_p <= 1), all(is.finite(se)),
               length(fit$significant) == p, all(fit$significant %in% c(0, 1)))
 
-    #use the package's calls first, then apply ordinary bh to the same raw p-values
-    rows[[length(rows) + 1L]] <- gene_results("FarmTest", r, difference, se, raw_p,
-                                              fit$pAdjust, fit$significant)
-    bh <- stats::p.adjust(raw_p, method = "BH")
-    rows[[length(rows) + 1L]] <- gene_results("FarmTest + BH", r, difference, se, raw_p,
-                                              bh, bh <= alpha)
+    #both rules use the same fit. only the adjusted p-values and calls change
+    native <- gene_results("FarmTest", r, difference, se, raw_p, fit$pAdjust, fit$significant)
+    bh <- native
+    bh$method <- "FarmTest + BH"
+    bh$adjusted_p <- stats::p.adjust(raw_p, method = "BH")
+    bh$called <- bh$adjusted_p <= alpha
+    rows <- c(rows, list(native, bh))
   }
-  do.call(rbind, rows)
+  dplyr::bind_rows(rows)
 }
 
 score_simulated_genes <- function(tests, truth) {
@@ -166,8 +177,10 @@ score_simulated_genes <- function(tests, truth) {
   tests$truth <- truth[tests$gene]
   tests |>
     dplyr::summarise(
-      discoveries = sum(called), false = sum(called & truth == 0),
-      true = sum(called & truth != 0), signals = sum(truth != 0),
+      discoveries = sum(called),
+      false = sum(called & truth == 0),
+      true = sum(called & truth != 0),
+      signals = sum(truth != 0),
       fdp = false / max(discoveries, 1),
       power = if (signals > 0) true / signals else NA_real_,
       #one means the fitted difference keeps the full effect along the planted shift

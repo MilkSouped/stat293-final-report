@@ -10,13 +10,13 @@ run_gene_mean_simulation <- function(n_replicates = 1000L, seed = 7390293L) {
 
   ranks <- c(0L, 5L, 10L, 20L, 50L)
   design <- make_calibrated_design("inputs")
-  #two contamination cases use the same true effects as the low-alignment baseline
+  #start with the same baseline and add outliers to two or six er- patients
   plan <- design$scenarios
-  baseline <- which(plan$scenario == "low_alignment")
-  stopifnot(length(baseline) == 1L)
-  extra <- plan[c(baseline, baseline), ]
-  extra$scenario <- c("two_outliers", "six_outliers")
   plan$outliers_in_negative <- 0L
+  baseline <- subset(plan, scenario == "low_alignment")
+  stopifnot(nrow(baseline) == 1L)
+  extra <- baseline[c(1, 1), ]
+  extra$scenario <- c("two_outliers", "six_outliers")
   extra$outliers_in_negative <- c(2L, 6L)
   plan <- rbind(plan, extra)
 
@@ -24,7 +24,9 @@ run_gene_mean_simulation <- function(n_replicates = 1000L, seed = 7390293L) {
   set.seed(seed, kind = "L'Ecuyer-CMRG", normal.kind = "Inversion", sample.kind = "Rejection")
   streams <- vector("list", n_replicates)
   streams[[1]] <- .Random.seed
-  for (i in seq.int(2L, n_replicates)) streams[[i]] <- parallel::nextRNGStream(streams[[i - 1L]])
+  for (i in 2:n_replicates) {
+    streams[[i]] <- parallel::nextRNGStream(streams[[i - 1]])
+  }
 
   #resume finished repeats only when the data, code, ranks and seed match
   sources <- c("02_simulate_farmtest_pilot.R", "03_simulate_farmtest_gene_means.R")
@@ -44,11 +46,11 @@ run_gene_mean_simulation <- function(n_replicates = 1000L, seed = 7390293L) {
             nrow(rows) == n_replicates * nrow(plan) * (1L + 2L * length(ranks)),
             all(summary$datasets == n_replicates))
   first <- calibrated_patients(design, streams[[1]])
-  baseline <- gene_mean_scenario(first, design, plan[plan$scenario == "low_alignment", ])
+  example <- gene_mean_scenario(first, design, baseline)
   settings <- list(seed = seed, n_replicates = n_replicates, ranks = ranks, alpha = .05,
                    covariance_backend = paste("FarmTest", version), active_group = "pos", farmtest = version)
   result <- list(complete = TRUE, settings = settings, design = design, scenarios = plan,
-                 example = baseline[c("positive", "negative", "truth")], replicates = rows, summary = summary)
+                 example = example[c("positive", "negative", "truth")], replicates = rows, summary = summary)
   #keep short practice runs separate from the files used in the final report
   out <- "results"
   if (n_replicates != 1000L || seed != 7390293L) {
@@ -96,11 +98,13 @@ make_calibrated_design <- function(input_dir = "inputs") {
   pos <- x[tumors$ER == "pos", , drop = FALSE]
   neg <- x[tumors$ER == "neg", , drop = FALSE]
   #one shift unit is one pooled within-group standard deviation for that gene
-  within_group_ss <- function(group) colSums(scale(group, center = TRUE, scale = FALSE)^2)
-  pooled_sd <- sqrt((within_group_ss(pos) + within_group_ss(neg)) / (nrow(x) - 2))
+  pos_centered <- scale(pos, center = TRUE, scale = FALSE)
+  neg_centered <- scale(neg, center = TRUE, scale = FALSE)
+  pooled_sd <- sqrt((colSums(pos_centered^2) + colSums(neg_centered^2)) / (nrow(x) - 2))
   stopifnot(all(is.finite(pooled_sd)), all(pooled_sd > 0))
-  groups <- list(pos = calibrate_er_group(sweep(pos, 2, pooled_sd, "/")),
-                 neg = calibrate_er_group(sweep(neg, 2, pooled_sd, "/")))
+  pos_scaled <- sweep(pos, 2, pooled_sd, "/")
+  neg_scaled <- sweep(neg, 2, pooled_sd, "/")
+  groups <- list(pos = calibrate_er_group(pos_scaled), neg = calibrate_er_group(neg_scaled))
 
   #find the closest pair of directions across the two five-factor spaces
   pos_basis <- groups$pos$basis
@@ -110,8 +114,10 @@ make_calibrated_design <- function(input_dir = "inputs") {
   #give the largest weight a positive sign so a flipped pca axis picks the same genes
   direction <- direction * sign(direction[which.max(abs(direction))])
   ranked <- order(direction, genes$entrez_id)
-  support <- c(head(ranked, 25), tail(ranked, 25))
-  stopifnot(all(direction[head(support, 25)] < 0), all(direction[tail(support, 25)] > 0))
+  lowest <- head(ranked, 25)
+  highest <- tail(ranked, 25)
+  stopifnot(all(direction[lowest] < 0), all(direction[highest] > 0))
+  support <- c(lowest, highest)
 
   #only the er+ mean moves. keep the same 50 genes and change the signs of their shifts
   cases <- c("null", "low_alignment", "high_alignment",
@@ -121,8 +127,8 @@ make_calibrated_design <- function(input_dir = "inputs") {
   contrasts[support, "low_alignment"] <- 0.6 * rep(c(1, -1), 25)
 
   #keep five pairs for a smaller setting with ten shifted genes
-  pairs_to_keep <- c(1, 7, 13, 19, 25)
-  smaller_support <- support[c(2 * pairs_to_keep - 1, 2 * pairs_to_keep)]
+  pairs <- matrix(support, nrow = 2)
+  smaller_support <- as.vector(pairs[, c(1, 7, 13, 19, 25)])
   contrasts[smaller_support, "fewer_signals"] <- contrasts[smaller_support, "low_alignment"]
   contrasts[, "weaker_signal"] <- 0.5 * contrasts[, "low_alignment"]
   contrasts[, "stronger_signal"] <- 1.5 * contrasts[, "low_alignment"]
@@ -130,7 +136,7 @@ make_calibrated_design <- function(input_dir = "inputs") {
   genes$shifted_in_alternatives <- rowSums(abs(contrasts)) > 0
 
   #measure how much of the mean shift lies in a group's five directions
-  projection_share <- function(basis, delta) {
+  projection_share <- function(delta, basis) {
     if (all(delta == 0)) return(NA_real_)
     sum(crossprod(basis, delta)^2) / sum(delta^2)
   }
@@ -140,10 +146,8 @@ make_calibrated_design <- function(input_dir = "inputs") {
   for (i in seq_along(groups)) {
     group <- groups[[i]]
     name <- names(groups)[i]
-    scenarios[[paste0("factor_alignment_", name)]] <- apply(
-      contrasts, 2, function(delta) projection_share(group$basis, delta))
-    scenarios[[paste0("pc_alignment_", name)]] <- apply(
-      contrasts, 2, function(delta) projection_share(group$population_pc_basis, delta))
+    scenarios[[paste0("factor_alignment_", name)]] <- apply(contrasts, 2, projection_share, basis = group$basis)
+    scenarios[[paste0("pc_alignment_", name)]] <- apply(contrasts, 2, projection_share, basis = group$population_pc_basis)
     calibration$empirical_pc5_pct[i] <- group$empirical_pc5_pct
     calibration$generator_pc5_pct[i] <- group$generator_pc5_pct
   }
@@ -165,13 +169,15 @@ make_calibrated_design <- function(input_dir = "inputs") {
 calibrated_patients <- function(design, stream) {
   #use a separate seed for each repeat so it can be recreated later
   assign(".Random.seed", stream, envir = .GlobalEnv)
-  groups <- lapply(design$groups[c("pos", "neg")], function(group) {
+  groups <- list()
+  for (name in c("pos", "neg")) {
+    group <- design$groups[[name]]
     scores <- matrix(rnorm(group$n * ncol(group$loadings)), nrow = group$n)
     noise <- matrix(rnorm(group$n * nrow(group$loadings)), nrow = group$n)
     expression <- scores %*% t(group$loadings) + sweep(noise, 2, group$residual_sd, "*")
     colnames(expression) <- design$genes$entrez_id
-    expression
-  })
+    groups[[name]] <- expression
+  }
   x <- groups$pos
   y <- groups$neg
   patients <- sample.int(nrow(y), 6)
@@ -199,11 +205,12 @@ calibrated_replicate <- function(id, design, plan, stream, ranks) {
   draw <- calibrated_patients(design, stream)
   rows <- vector("list", nrow(plan))
   for (i in seq_len(nrow(plan))) {
-    dataset <- gene_mean_scenario(draw, design, plan[i, ])
+    setting <- plan[i, ]
+    dataset <- gene_mean_scenario(draw, design, setting)
     tests <- fit_simulated_gene_tests(dataset$positive, dataset$negative, ranks)
     scores <- score_simulated_genes(tests, dataset$truth) |>
       dplyr::arrange(method, rank)
-    scores$scenario <- plan$scenario[i]
+    scores$scenario <- setting$scenario
     scores$replicate <- id
     rows[[i]] <- scores
   }
@@ -214,12 +221,16 @@ calibrated_summary <- function(rows) {
   rows |>
     dplyr::group_by(scenario, method, rank) |>
     dplyr::summarise(
-      datasets = dplyr::n(), mean_calls = mean(discoveries), mean_false = mean(false),
-      mean_true = mean(true), mean_fdp = mean(fdp), sd_fdp = stats::sd(fdp),
+      datasets = dplyr::n(),
+      mean_calls = mean(discoveries),
+      mean_false = mean(false),
+      mean_true = mean(true),
+      mean_fdp = mean(fdp),
+      sd_fdp = stats::sd(fdp),
       mcse_fdp = sd_fdp / sqrt(datasets),
-      mean_power = if (all(is.na(power))) NA_real_ else mean(power),
+      mean_power = mean(power),
       mcse_power = stats::sd(power) / sqrt(datasets),
-      mean_retained = if (all(is.na(retained))) NA_real_ else mean(retained),
+      mean_retained = mean(retained),
       .groups = "drop"
     ) |>
     as.data.frame()
@@ -228,19 +239,19 @@ calibrated_summary <- function(rows) {
 write_simulation_checks <- function(result, streams, out) {
   #check how much variance five pcs capture in each simulated patient sample
   share <- function(x) {
-    centered <- scale(x, center = TRUE, scale = FALSE)
-    #the smaller patient-by-patient matrix gives the same nonzero eigenvalues
-    eigenvalues <- eigen(tcrossprod(centered), symmetric = TRUE, only.values = TRUE)$values
-    100 * sum(eigenvalues[1:5]) / sum(eigenvalues)
+    fit <- stats::prcomp(x, center = TRUE, scale. = FALSE, retx = FALSE)
+    variance <- fit$sdev^2
+    100 * sum(variance[1:5]) / sum(variance)
   }
-  sampled <- vapply(streams, function(stream) {
-    patients <- calibrated_patients(result$design, stream)
-    c(pos = share(patients$x), neg = share(patients$y))
-  }, numeric(2))
+  sampled <- matrix(NA_real_, nrow = length(streams), ncol = 2)
+  colnames(sampled) <- c("pos", "neg")
+  for (i in seq_along(streams)) {
+    patients <- calibrated_patients(result$design, streams[[i]])
+    sampled[i, ] <- c(share(patients$x), share(patients$y))
+  }
   pca <- result$design$calibration
-  sampled <- sampled[pca$group, , drop = FALSE]
-  pca$mean_sample_pc5_pct <- rowMeans(sampled)
-  pca$sd_sample_pc5_pp <- apply(sampled, 1, stats::sd)
+  pca$mean_sample_pc5_pct <- colMeans(sampled)[pca$group]
+  pca$sd_sample_pc5_pp <- apply(sampled, 2, stats::sd)[pca$group]
   utils::write.csv(pca, file.path(out, "simulated_pca_variance.csv"), row.names = FALSE)
 
   #compare standard errors and false calls in the first baseline draw
