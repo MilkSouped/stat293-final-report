@@ -8,7 +8,7 @@
 - [05_analyze_tumor_genes.R](05_analyze_tumor_genes.R) tests which genes differ in mean expression between ER+ and ER− tumors.
 - [06_analyze_tumor_structure.R](06_analyze_tumor_structure.R) uses PCA and compares factor directions in the two tumor groups.
 - [loading_space_wald.R](loading_space_wald.R) defines the Wald test used in steps 04 and 06.
-- [joint_report.Rmd](joint_report.Rmd) contains the report, figures, and tables.
+- [joint_report.pdf](joint_report.pdf) contains the report, figures, and tables.
 
 ## How to run
 
