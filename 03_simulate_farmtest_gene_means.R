@@ -3,8 +3,8 @@ source("02_simulate_farmtest_pilot.R", local = TRUE)
 
 run_gene_mean_simulation <- function(n_replicates = 1000L, seed = 7390293L) {
   stopifnot(length(n_replicates) == 1L, is.finite(n_replicates), n_replicates >= 2L,
-            n_replicates == floor(n_replicates), length(seed) == 1L, is.finite(seed),
-            seed == as.integer(seed))
+    n_replicates == floor(n_replicates), length(seed) == 1L, is.finite(seed),
+    seed == as.integer(seed))
   version <- as.character(utils::packageVersion("FarmTest"))
   if (version != "2.2.0") stop("this study uses FarmTest 2.2.0")
 
@@ -43,14 +43,14 @@ run_gene_mean_simulation <- function(n_replicates = 1000L, seed = 7390293L) {
   rows <- as.data.frame(dplyr::bind_rows(lapply(files, readRDS)))
   summary <- calibrated_summary(rows)
   stopifnot(!anyDuplicated(rows[c("scenario","replicate","method","rank")]),
-            nrow(rows) == n_replicates * nrow(plan) * (1L + 2L * length(ranks)),
-            all(summary$datasets == n_replicates))
+    nrow(rows) == n_replicates * nrow(plan) * (1L + 2L * length(ranks)),
+    all(summary$datasets == n_replicates))
   first <- calibrated_patients(design, streams[[1]])
   example <- gene_mean_scenario(first, design, baseline)
   settings <- list(seed = seed, n_replicates = n_replicates, ranks = ranks, alpha = .05,
-                   covariance_backend = paste("FarmTest", version), active_group = "pos", farmtest = version)
+    covariance_backend = paste("FarmTest", version), active_group = "pos", farmtest = version)
   result <- list(complete = TRUE, settings = settings, design = design, scenarios = plan,
-                 example = example[c("positive", "negative", "truth")], replicates = rows, summary = summary)
+    example = example[c("positive", "negative", "truth")], replicates = rows, summary = summary)
   #keep short practice runs separate from the files used in the final report
   out <- "results"
   if (n_replicates != 1000L || seed != 7390293L) {
@@ -85,15 +85,15 @@ calibrate_er_group <- function(x) {
 
 make_calibrated_design <- function(input_dir = "inputs") {
   panel <- read.csv(file.path(input_dir, "alternating_1000_unique.csv"),
-                    colClasses = c(entrez_id = "character"))
+    colClasses = c(entrez_id = "character"))
   tumors <- read.csv(file.path(input_dir, "alternating_1000_expression.csv.gz"),
-                     check.names = FALSE)
+    check.names = FALSE)
   #the simulation uses the first 500 picks from the real 1,000-gene panel
   first_picks <- head(order(panel$selection_order), 500)
   genes <- panel[first_picks, c("selection_order", "entrez_id", "gene_symbol", "nominated_by")]
   stopifnot(!anyDuplicated(genes$entrez_id), all(genes$entrez_id %in% names(tumors)),
-            all(table(genes$nominated_by) == 250), !anyDuplicated(tumors$sample_id),
-            sum(tumors$ER == "pos") == 134, sum(tumors$ER == "neg") == 64)
+    all(table(genes$nominated_by) == 250), !anyDuplicated(tumors$sample_id),
+    sum(tumors$ER == "pos") == 134, sum(tumors$ER == "neg") == 64)
   x <- as.matrix(tumors[, genes$entrez_id])
   pos <- x[tumors$ER == "pos", , drop = FALSE]
   neg <- x[tumors$ER == "neg", , drop = FALSE]
@@ -121,7 +121,7 @@ make_calibrated_design <- function(input_dir = "inputs") {
 
   #only the er+ mean moves. keep the same 50 genes and change the signs of their shifts
   cases <- c("null", "low_alignment", "high_alignment",
-             "fewer_signals", "weaker_signal", "stronger_signal")
+    "fewer_signals", "weaker_signal", "stronger_signal")
   contrasts <- matrix(0, nrow = 500, ncol = length(cases), dimnames = list(genes$entrez_id, cases))
   contrasts[support, "high_alignment"] <- 0.6 * sign(direction[support])
   contrasts[support, "low_alignment"] <- 0.6 * rep(c(1, -1), 25)
@@ -142,7 +142,7 @@ make_calibrated_design <- function(input_dir = "inputs") {
   }
   scenarios <- data.frame(scenario = colnames(contrasts), n_nonzero = as.integer(colSums(contrasts != 0)))
   calibration <- data.frame(group = names(groups), n = c(nrow(pos), nrow(neg)),
-                            empirical_pc5_pct = NA_real_, generator_pc5_pct = NA_real_)
+    empirical_pc5_pct = NA_real_, generator_pc5_pct = NA_real_)
   for (i in seq_along(groups)) {
     group <- groups[[i]]
     name <- names(groups)[i]
@@ -155,13 +155,13 @@ make_calibrated_design <- function(input_dir = "inputs") {
   scenarios$n_negative <- as.integer(colSums(contrasts < 0))
   scenarios$shift_size <- apply(abs(contrasts), 2, max)
   alignment_columns <- c("factor_alignment_pos", "factor_alignment_neg",
-                         "pc_alignment_pos", "pc_alignment_neg")
+    "pc_alignment_pos", "pc_alignment_neg")
   high <- scenarios[scenarios$scenario == "high_alignment", alignment_columns]
   low <- scenarios[scenarios$scenario == "low_alignment", alignment_columns]
   stopifnot(all(abs(contrasts[, "low_alignment"]) == abs(contrasts[, "high_alignment"])),
-            all(scenarios$n_positive == c(0, 25, 25, 5, 25, 25)),
-            identical(scenarios$n_negative, scenarios$n_positive),
-            all(high > low))
+    all(scenarios$n_positive == c(0, 25, 25, 5, 25, 25)),
+    identical(scenarios$n_negative, scenarios$n_positive),
+    all(high > low))
   list(groups = groups, contrasts = contrasts, scenarios = scenarios, genes = genes,
        calibration = calibration)
 }

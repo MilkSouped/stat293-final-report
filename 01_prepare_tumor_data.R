@@ -6,7 +6,7 @@ prepare_tumor_data <- function() {
   header <- match("!series_matrix_table_begin", lines) + 1L
   last_probe <- match("!series_matrix_table_end", lines) - 1L
   probes <- as.matrix(utils::read.delim(text = lines[header:last_probe],
-                                        row.names = 1, check.names = FALSE))
+    row.names = 1, check.names = FALSE))
 
   #read each patient's er status and hospital in the same order as the matrix
   characteristic <- function(name) {
@@ -66,7 +66,7 @@ prepare_tumor_data <- function() {
     probe_sets = vapply(by_gene[picked_ids], paste, character(1), collapse = "|")
   )
   stopifnot(nrow(mapping) == 19923L, ncol(expression) == 12502L, length(picks) == 1000L,
-            sum(er == "pos") == 134L, sum(er == "neg") == 64L)
+    sum(er == "pos") == 134L, sum(er == "neg") == 64L)
 
   dir.create("inputs", showWarnings = FALSE)
   saveRDS(expression, "inputs/all_gene_expression.rds")
@@ -83,14 +83,14 @@ select_gene_panel <- function(positive_variance, negative_variance, gene_ids, pa
   gene_ids <- as.integer(as.character(gene_ids))
   gene_count <- length(gene_ids)
   stopifnot(length(positive_variance) == gene_count, length(negative_variance) == gene_count,
-            all(is.finite(positive_variance)), all(is.finite(negative_variance)),
-            !anyNA(gene_ids), !anyDuplicated(gene_ids),
-            length(panel_size) == 1L, panel_size >= 1, panel_size <= gene_count,
-            panel_size == floor(panel_size))
+    all(is.finite(positive_variance)), all(is.finite(negative_variance)),
+    !anyNA(gene_ids), !anyDuplicated(gene_ids),
+    length(panel_size) == 1L, panel_size >= 1, panel_size <= gene_count,
+    panel_size == floor(panel_size))
 
   #start with the most variable genes. break ties by entrez id
   rankings <- list(pos = order(-positive_variance, gene_ids),
-                   neg = order(-negative_variance, gene_ids))
+    neg = order(-negative_variance, gene_ids))
   turns <- rep(c("pos", "neg"), length.out = panel_size)
   next_rank <- c(pos = 1L, neg = 1L)
   already_picked <- rep(FALSE, gene_count)

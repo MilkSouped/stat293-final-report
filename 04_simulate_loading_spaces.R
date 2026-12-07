@@ -1,11 +1,11 @@
 #each row gives the angles between the three pairs of loading directions
 structural_scenarios <- function() {
   cases <- dplyr::tribble(
-    ~scenario,       ~label,                           ~common_space, ~angle_1, ~angle_2, ~angle_3,
-    "rotated_null",  "Same space, rotated basis",      TRUE,                 0,        0,        0,
-    "near_tilt",     "One direction tilted 10 degrees", FALSE,                0,        0,       10,
-    "partial",       "Two of three shared",            FALSE,                0,        0,       90,
-    "perpendicular", "All directions perpendicular",   FALSE,               90,       90,       90
+    ~scenario, ~label, ~common_space, ~angle_1, ~angle_2, ~angle_3,
+    "rotated_null", "Same space, rotated basis", TRUE, 0, 0, 0,
+    "near_tilt", "One direction tilted 10 degrees", FALSE, 0, 0, 10,
+    "partial", "Two of three shared", FALSE, 0, 0, 90,
+    "perpendicular", "All directions perpendicular", FALSE, 90, 90, 90
   )
   cases <- as.data.frame(cases)
   angles <- as.matrix(cases[, c("angle_1", "angle_2", "angle_3")])
@@ -54,8 +54,8 @@ run_loading_space_simulation <- function(n_replicates = 100L, seed = 294L, outpu
   rank <- 3L
   alpha <- 0.05
   stopifnot(length(n_replicates) == 1L, is.finite(n_replicates), n_replicates >= 2L,
-            n_replicates == as.integer(n_replicates), length(seed) == 1L,
-            is.finite(seed), seed == as.integer(seed))
+    n_replicates == as.integer(n_replicates), length(seed) == 1L,
+    is.finite(seed), seed == as.integer(seed))
   n_replicates <- as.integer(n_replicates)
   seed <- as.integer(seed)
   for (pkg in c("aod", "dplyr", "fs")) {
@@ -101,15 +101,15 @@ run_loading_space_simulation <- function(n_replicates = 100L, seed = 294L, outpu
     rate <- mean(draws$reject)
     interval <- stats::binom.test(rejections, n_replicates)$conf.int
     data.frame(n_replicates = n_replicates, rejections = rejections, rejection_rate = rate,
-               mcse = sqrt(rate * (1 - rate) / n_replicates),
-               ci_low = interval[1], ci_high = interval[2],
-               mean_fitted_overlap = mean(draws$fitted_overlap))
+      mcse = sqrt(rate * (1 - rate) / n_replicates),
+      ci_low = interval[1], ci_high = interval[2],
+      mean_fitted_overlap = mean(draws$fitted_overlap))
   })
   summary <- cbind(cases, dplyr::bind_rows(case_results))
   result <- list(
     complete = TRUE, settings = list(n_replicates = n_replicates, seed = seed,
-                                      p = p, n = n, rank = rank, alpha = alpha,
-                                      aod_version = as.character(utils::packageVersion("aod"))),
+      p = p, n = n, rank = rank, alpha = alpha,
+      aod_version = as.character(utils::packageVersion("aod"))),
     scenarios = cases, replicates = replicates, summary = summary
   )
   #save only after every dataset has a result

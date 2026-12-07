@@ -30,8 +30,8 @@ panel_correlations <- function(panel, genes) {
     correlations <- stats::cor(panel[panel$ER == er, -(1:3)])
     all_pairs <- abs(correlations[lower.tri(correlations)])
     data.frame(ER = er, abs_s100a7_s100a8 = abs(correlations[pair_ids[1], pair_ids[2]]),
-               abs_znf682_zbtb6 = abs(correlations[pair_ids[3], pair_ids[4]]),
-               median_absolute = median(all_pairs), pct_at_least_030 = 100 * mean(all_pairs >= 0.30))
+      abs_znf682_zbtb6 = abs(correlations[pair_ids[3], pair_ids[4]]),
+      median_absolute = median(all_pairs), pct_at_least_030 = 100 * mean(all_pairs >= 0.30))
   })
   do.call(rbind, rows)
 }
@@ -39,7 +39,7 @@ panel_correlations <- function(panel, genes) {
 full_group_pca <- function(x, panel) {
   selected <- colnames(panel)[-(1:3)]
   stopifnot(identical(rownames(x), panel$sample_id), ncol(x) == 12502L, length(selected) == 1000L,
-            max(abs(x[, selected] - as.matrix(panel[, -(1:3)]))) < 1e-10)
+    max(abs(x[, selected] - as.matrix(panel[, -(1:3)]))) < 1e-10)
 
   rows <- list()
   for (er in c("pos", "neg")) {
@@ -83,7 +83,7 @@ equal_size_pca <- function(panel, draws) {
 
   #keep er- fixed and fit pca on 1,000 subsets of 64 er+ tumors
   stopifnot(nrow(draws) == 1000, ncol(draws) == nrow(negative),
-            all(draws %in% rownames(positive)))
+    all(draws %in% rownames(positive)))
   curves <- matrix(NA_real_, nrow = nrow(draws), ncol = 50)
   for (i in seq_len(nrow(draws))) {
     patient_ids <- draws[i, ]
@@ -103,8 +103,8 @@ equal_size_pca <- function(panel, draws) {
 held_out_pca <- function(expression, patients) {
   source("01_prepare_tumor_data.R", local = TRUE)
   stopifnot(!anyDuplicated(patients$sample_id), !anyDuplicated(rownames(expression)),
-            setequal(patients$sample_id, rownames(expression)),
-            setequal(patients$fold, 1:10), setequal(patients$ER, c("pos", "neg")))
+    setequal(patients$sample_id, rownames(expression)),
+    setequal(patients$fold, 1:10), setequal(patients$ER, c("pos", "neg")))
   expression <- expression[patients$sample_id, , drop = FALSE]
 
   #use the three training directions to reconstruct each held-out tumor
@@ -117,7 +117,7 @@ held_out_pca <- function(expression, patients) {
   #score both fits on the same held-out tumors and genes
   groups <- c("pos", "neg")
   errors <- matrix(0, nrow = 2, ncol = 3,
-                   dimnames = list(groups, c("baseline", "all_genes", "panel")))
+    dimnames = list(groups, c("baseline", "all_genes", "panel")))
   for (fold in 1:10) {
     train <- patients$fold != fold
     #choose the panel from training tumors only, then keep the original column order
@@ -137,8 +137,8 @@ held_out_pca <- function(expression, patients) {
       panel_fit <- reconstruct(training[, panel, drop = FALSE], target)
       #add this fold's squared errors to the three running totals
       fold_errors <- c(baseline = sum(target^2),
-                       all_genes = sum((target - all_gene_fit)^2),
-                       panel = sum((target - panel_fit)^2))
+        all_genes = sum((target - all_gene_fit)^2),
+        panel = sum((target - panel_fit)^2))
       errors[group, ] <- errors[group, ] + fold_errors
     }
   }
@@ -183,13 +183,13 @@ compare_loading_spaces <- function(panel) {
   control_quotas[add] <- control_quotas[add] + 1L
   stopifnot(sum(control_quotas) == n, all(control_quotas <= capacity))
   print(data.frame(hospital = sites, ER_neg = counts[, "neg"], ER_pos = counts[, "pos"],
-                   per_group_primary = quotas, per_group_ER_positive_control = control_quotas),
+    per_group_primary = quotas, per_group_ER_positive_control = control_quotas),
         row.names = FALSE)
 
   #recover the original hospital match and the order used in each half
   manifest <- read.csv("data/hospital_matched_patients.csv")
   stopifnot(!anyDuplicated(panel$sample_id), !anyDuplicated(manifest$accession),
-            setequal(manifest$group, c("ER-negative", "ER-positive")))
+    setequal(manifest$group, c("ER-negative", "ER-positive")))
   matched <- lapply(c("ER-negative", "ER-positive"), function(label) {
     rows <- manifest[manifest$group == label, ]
     rows <- rows[order(rows$within_group_order), ]
@@ -198,7 +198,7 @@ compare_loading_spaces <- function(panel) {
     ids
   })
   stopifnot(length(negative) == 64L, length(positive) == 134L, n == 62L,
-            all(matched[[1]] %in% negative), all(matched[[2]] %in% positive))
+    all(matched[[1]] %in% negative), all(matched[[2]] %in% positive))
   for (ids in matched) {
     matched_counts <- table(factor(hospital[ids], levels = sites))
     stopifnot(all(matched_counts == quotas))
@@ -218,7 +218,7 @@ compare_loading_spaces <- function(panel) {
     fit_loading_spaces(values[pair[[1]], , drop = FALSE], values[pair[[2]], , drop = FALSE], rank)
   }
   test_pair <- function(fit, ranks, design, draw = 0L, scale_name = "common_SD",
-                        order_in_fit = list(seq_len(n), seq_len(n))) {
+      order_in_fit = list(seq_len(n), seq_len(n))) {
     rows <- list()
     for (rank in ranks) {
       for (group in 1:2) {
@@ -237,7 +237,7 @@ compare_loading_spaces <- function(panel) {
   fixed_fit <- fit_pair(standardized, matched, max(ranks))
   raw_fit <- fit_pair(centered, matched, max(ranks))
   primary <- rbind(test_pair(fixed_fit, ranks, "frozen_matched_ER"),
-                   test_pair(raw_fit, ranks, "frozen_matched_ER", scale_name = "expression_units"))
+    test_pair(raw_fit, ranks, "frozen_matched_ER", scale_name = "expression_units"))
 
   #the first five directions in each fit give the overlap shown in the slides
   overlap <- function(fit) sum(crossprod(fit$first[, 1:5], fit$second[, 1:5])^2) / 5
@@ -296,7 +296,7 @@ compare_loading_spaces <- function(panel) {
     scores$within_positive[i] <- overlap(control_fit)
     redraws[[i]] <- rbind(
       test_pair(fixed_fit, c(5, 10), "same_patients_new_order", i,
-                order_in_fit = Map(match, reordered, matched)),
+        order_in_fit = Map(match, reordered, matched)),
       test_pair(cross_fit, c(5, 10), "new_matched_ER", i),
       test_pair(control_fit, c(5, 10), "disjoint_ER_positive", i)
     )

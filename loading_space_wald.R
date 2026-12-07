@@ -23,7 +23,7 @@ wald_settings <- function(n) {
 
 #use the same group for both halves and a different projection in each half
 loading_space_wald <- function(fit, split_group, rank, settings,
-                               patients = seq_len(settings$n), verify = FALSE) {
+    patients = seq_len(settings$n), verify = FALSE) {
   n <- settings$n
   half <- seq_len(n / 2)
   keep <- seq_len(rank)
@@ -70,17 +70,17 @@ loading_space_wald <- function(fit, split_group, rank, settings,
     if (verify) check_wald(products, settings$bandwidth, covariance, statistic)
   }
   data.frame(n = n, rank = rank, df = df, covariance_rank = covariance_rank,
-             condition_number = condition, feasible = feasible,
-             W = statistic, nominal_p = p_value, bandwidth = settings$bandwidth,
-             max_possible_W = settings$maximum, cutoff_05 = qchisq(.95, df),
-             min_p_if_invertible = if (feasible) pchisq(settings$maximum, df, lower.tail = FALSE) else NA_real_)
+    condition_number = condition, feasible = feasible,
+    W = statistic, nominal_p = p_value, bandwidth = settings$bandwidth,
+    max_possible_W = settings$maximum, cutoff_05 = qchisq(.95, df),
+    min_p_if_invertible = if (feasible) pchisq(settings$maximum, df, lower.tail = FALSE) else NA_real_)
 }
 
 #check the original match a second way, using the covariance at each lag
 check_wald <- function(products, bandwidth, covariance, statistic) {
   last_lag <- ceiling(bandwidth) - 1
   by_lag <- stats::acf(products, lag.max = last_lag, type = "covariance",
-                       demean = FALSE, plot = FALSE)$acf
+    demean = FALSE, plot = FALSE)$acf
   reference <- matrix(by_lag[1, , ], nrow = ncol(products))
   for (lag in seq_len(last_lag)) {
     weight <- 1 - lag / bandwidth

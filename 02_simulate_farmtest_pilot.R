@@ -1,7 +1,7 @@
 #run_pilot_simulation() runs the 80-gene study. step 03 uses the same tests and scoring.
 
 run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
-                                 seed = 293L, output_file = NULL) {
+    seed = 293L, output_file = NULL) {
   #each dataset has three true factors
   p <- 80L
   n_x <- 50L
@@ -9,10 +9,10 @@ run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
   true_rank <- 3L
   alpha <- 0.05
   stopifnot(length(n_replicates) == 1L, is.finite(n_replicates), n_replicates >= 2L,
-            n_replicates == as.integer(n_replicates), length(ranks) > 0L,
-            all(is.finite(ranks)), all(ranks == as.integer(ranks)), !anyDuplicated(ranks),
-            all(ranks >= 0 & ranks < min(n_x, n_y, p)), length(seed) == 1L,
-            is.finite(seed), seed == as.integer(seed))
+    n_replicates == as.integer(n_replicates), length(ranks) > 0L,
+    all(is.finite(ranks)), all(ranks == as.integer(ranks)), !anyDuplicated(ranks),
+    all(ranks >= 0 & ranks < min(n_x, n_y, p)), length(seed) == 1L,
+    is.finite(seed), seed == as.integer(seed))
   n_replicates <- as.integer(n_replicates)
   ranks <- sort(as.integer(ranks))
   seed <- as.integer(seed)
@@ -24,7 +24,7 @@ run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
     filename <- "farmtest_pilot.rds"
     if (n_replicates != 100L || !identical(ranks, c(0L, 3L, 8L)) || seed != 293L) {
       filename <- sprintf("farmtest_pilot_%drep_r%s_seed%d.rds",
-                          n_replicates, paste(ranks, collapse = "-"), seed)
+        n_replicates, paste(ranks, collapse = "-"), seed)
     }
     output_file <- file.path("results", filename)
   }
@@ -49,7 +49,7 @@ run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
       tests <- tryCatch(
         fit_simulated_gene_tests(x, y, ranks, alpha),
         error = function(e) stop(setting$scenario, ", replicate ", replicate, ": ", conditionMessage(e),
-                                 call. = FALSE)
+          call. = FALSE)
       )
       scores <- score_simulated_genes(tests, mu)
       scores <- scores[c("method", "rank", "discoveries", "false", "true", "fdp", "power")]
@@ -74,12 +74,12 @@ run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
       .groups = "drop"
     )
   stopifnot(nrow(summary) == nrow(scenarios) * (1L + 2L * length(ranks)),
-            all(summary$n_replicates == n_replicates))
+    all(summary$n_replicates == n_replicates))
   result <- list(
     complete = TRUE,
     settings = list(n_replicates = n_replicates, ranks = ranks, seed = seed, alpha = alpha,
-                    p = p, n_x = n_x, n_y = n_y, true_rank = true_rank,
-                    farmtest_version = as.character(utils::packageVersion("FarmTest"))),
+      p = p, n_x = n_x, n_y = n_y, true_rank = true_rank,
+      farmtest_version = as.character(utils::packageVersion("FarmTest"))),
     scenarios = scenarios, base_loadings = base_loadings, replicates = replicates,
     summary = as.data.frame(summary)
   )
@@ -93,15 +93,15 @@ run_pilot_simulation <- function(n_replicates = 100L, ranks = c(0L, 3L, 8L),
 simulation_scenarios <- function() {
   #each row changes one part of the baseline
   dplyr::tribble(
-    ~scenario,         ~n_nonzero, ~signal, ~outliers_per_group, ~loading_scale,
-    "strong_baseline",         20,     1.0,                   0,            2.0,
-    "fewer_signals",            5,     1.0,                   0,            2.0,
-    "global_null",              0,     1.0,                   0,            2.0,
-    "weaker_signal",           20,     0.6,                   0,            2.0,
-    "stronger_signal",         20,     1.4,                   0,            2.0,
-    "two_outliers",            20,     1.0,                   2,            2.0,
-    "six_outliers",            20,     1.0,                   6,            2.0,
-    "weak_factors",            20,     1.0,                   0,            0.4
+    ~scenario, ~n_nonzero, ~signal, ~outliers_per_group, ~loading_scale,
+    "strong_baseline", 20, 1.0, 0, 2.0,
+    "fewer_signals", 5, 1.0, 0, 2.0,
+    "global_null", 0, 1.0, 0, 2.0,
+    "weaker_signal", 20, 0.6, 0, 2.0,
+    "stronger_signal", 20, 1.4, 0, 2.0,
+    "two_outliers", 20, 1.0, 2, 2.0,
+    "six_outliers", 20, 1.0, 6, 2.0,
+    "weak_factors", 20, 1.0, 0, 0.4
   ) |>
     as.data.frame()
 }
@@ -125,14 +125,14 @@ simulate_group <- function(n, mu, loadings, n_outliers) {
 fit_simulated_gene_tests <- function(x, y, ranks, alpha = 0.05) {
   p <- ncol(x)
   stopifnot(is.matrix(x), is.matrix(y), ncol(y) == p, all(is.finite(x)), all(is.finite(y)),
-            length(ranks) > 0L, !anyDuplicated(ranks), all(ranks == floor(ranks)),
-            all(ranks >= 0 & ranks < min(nrow(x), nrow(y), p)),
-            length(alpha) == 1L, alpha > 0, alpha < 1)
+    length(ranks) > 0L, !anyDuplicated(ranks), all(ranks == floor(ranks)),
+    all(ranks >= 0 & ranks < min(nrow(x), nrow(y), p)),
+    length(alpha) == 1L, alpha > 0, alpha < 1)
 
   gene_results <- function(method, rank, difference, se, raw_p, adjusted_p, called) {
     data.frame(method = method, rank = rank, gene = seq_len(p), difference = as.numeric(difference),
-               std_error = as.numeric(se), p_value = as.numeric(raw_p),
-               adjusted_p = as.numeric(adjusted_p), called = as.logical(called))
+      std_error = as.numeric(se), p_value = as.numeric(raw_p),
+      adjusted_p = as.numeric(adjusted_p), called = as.logical(called))
   }
 
   #welch uses ordinary group means and a separate variance for each group
@@ -144,13 +144,13 @@ fit_simulated_gene_tests <- function(x, y, ranks, alpha = 0.05) {
   }
   welch_bh <- stats::p.adjust(welch_p, method = "BH")
   welch <- gene_results("Welch + BH", NA_integer_, colMeans(x) - colMeans(y),
-                        welch_se, welch_p, welch_bh, welch_bh <= alpha)
+    welch_se, welch_p, welch_bh, welch_bh <= alpha)
   rows <- list(welch)
 
   for (r in ranks) {
     fit <- tryCatch(
       FarmTest::farm.test(X = x, Y = y, KX = r, KY = r, alpha = alpha,
-                          alternative = "two.sided", p.method = "normal"),
+        alternative = "two.sided", p.method = "normal"),
       error = function(e) stop("farmtest rank ", r, ": ", conditionMessage(e), call. = FALSE)
     )
     difference <- fit$means$X.means - fit$means$Y.means
@@ -158,8 +158,8 @@ fit_simulated_gene_tests <- function(x, y, ranks, alpha = 0.05) {
     se <- sqrt(fit$stdDev$X.stdDev^2 + fit$stdDev$Y.stdDev^2)
     raw_p <- as.numeric(fit$pValues)
     stopifnot(length(raw_p) == p, all(is.finite(raw_p)), all(is.finite(difference)),
-              all(raw_p >= 0 & raw_p <= 1), all(is.finite(se)),
-              length(fit$significant) == p, all(fit$significant %in% c(0, 1)))
+      all(raw_p >= 0 & raw_p <= 1), all(is.finite(se)),
+      length(fit$significant) == p, all(fit$significant %in% c(0, 1)))
 
     #both rules use the same fit. only the adjusted p-values and calls change
     native <- gene_results("FarmTest", r, difference, se, raw_p, fit$pAdjust, fit$significant)

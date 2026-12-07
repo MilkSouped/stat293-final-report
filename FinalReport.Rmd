@@ -46,7 +46,7 @@ stopifnot(identical(neg$rank, pos$rank))
 #use the same table format throughout the report
 print_table <- function(data, labels, align) {
   tab <- knitr::kable(data, format = "latex", booktabs = TRUE, col.names = labels,
-                      align = align, linesep = "")
+    align = align, linesep = "")
   knitr::asis_output(paste("\\begin{center}\\normalsize", tab, "\\end{center}", sep = "\n"))
 }
 
@@ -124,7 +124,7 @@ Let \(X_{ig}\) be the expression measurements for \(d\) genes in tumor \(i\) fro
 \[
  X_{ig}=\mu_g+B_g f_{ig}+\varepsilon_{ig}.
 \]
-The vector \(\mu_g\) contains the \(d\) gene means. The \(r\) entries of \(f_{ig}\) are the tumor's scores on the shared factors, with \(r\) much smaller than \(d\). The \(d\times r\) loading matrix \(B_g\) tells us how each gene responds to those factors. Each column describes one factor across all genes, and each row gives the weights for one gene. The residual \(\varepsilon_{ig}\) is the variation left after accounting for the group mean and the shared patterns. We assume the factors and residuals have mean zero and are independent of each other. Write \(\Sigma_{f,g}\) and \(\Sigma_{\varepsilon,g}\) for their covariance matrices. The cross terms vanish by independence, giving
+The vector \(\mu_g\) contains the \(d\) gene means. The \(r\) entries of \(f_{ig}\) are the tumor's scores on the shared factors, with \(r\) much smaller than \(d\). Each column of the \(d\times r\) loading matrix \(B_g\) describes one factor across all genes. Each row tells us how strongly one gene responds to those factors. The residual \(\varepsilon_{ig}\) is the variation left after accounting for the group mean and the shared patterns. Let \(\Sigma_{f,g}\) and \(\Sigma_{\varepsilon,g}\) denote the covariance matrices of the factors and residuals, respectively. We assume that the factors and residuals have mean zero and are independent of each other. Their contributions to the covariance then add together,
 \[
  \operatorname{E}(X_{ig})=\mu_g,\qquad
  \operatorname{Cov}(X_{ig})=
@@ -137,12 +137,12 @@ For descriptive principal component analysis (PCA), we subtract each gene's aver
 \[
  \frac{\sum_{j=1}^r\widehat\lambda_{g,j}}{\sum_{j=1}^d\widehat\lambda_{g,j}}.
 \]
-Two groups can have the same percentage even if different genes account for it. Writing the model for each group gives
+The same percentage can arise from different combinations of genes. Our model allows both the means and the loadings to differ between ER+ and ER− tumors,
 \[
  X_{i,+}=\mu_+ + B_+ f_{i,+}+\varepsilon_{i,+},\qquad
  X_{i,-}=\mu_- + B_- f_{i,-}+\varepsilon_{i,-}.
 \]
-The mean vectors tell us where each group is centered. The columns of \(B_+\) and \(B_-\) describe the directions in which genes vary together. The groups can share these directions and still have different means, so we test the means regardless of the result of the first test.
+The difference \(\mu_+-\mu_-\) tells us how average expression differs between the groups for each gene. The columns of \(B_+\) and \(B_-\) describe how genes vary together within each group. Even if the same genes tend to rise and fall together in both groups, their averages can differ. This is why we compare the means regardless of the outcome of the loading space test.
 
 #### Common Loading Spaces
 
@@ -279,10 +279,10 @@ The percentage is the same whether the groups share all three directions or none
 ```{r space-rates, results='asis'}
 s <- space$summary
 print_table(with(s, data.frame(c("Same space", "Tilt one by 10°", "Share two", "Perpendicular"),
-            rejections, paste(sprintf("%.1f%%",100*ci_low), "to", sprintf("%.1f%%",100*ci_high)),
-            sprintf("%.3f",overlap), sprintf("%.3f",mean_fitted_overlap))),
-            c("Setting", "Rejected / 100", "95% interval for rate", "True overlap", "Mean fitted overlap"),
-            c("l",rep("r",4)))
+  rejections, paste(sprintf("%.1f%%",100*ci_low), "to", sprintf("%.1f%%",100*ci_high)),
+  sprintf("%.3f",overlap), sprintf("%.3f",mean_fitted_overlap))),
+  c("Setting", "Rejected / 100", "95% interval for rate", "True overlap", "Mean fitted overlap"),
+  c("l",rep("r",4)))
 ```
 
 \begin{minipage}{\linewidth}
@@ -324,7 +324,7 @@ overfit <- subset(baseline, method == "FarmTest + BH" & rank == 8)
 #use one row per decision rule in each setting and measure
 s <- subset(sim$summary, is.na(rank) | rank == 3)
 labels <- c("Baseline", "Fewer signals", "All means equal", "Weaker shifts",
-            "Stronger shifts", "Two outliers", "Six outliers", "Weak factors")
+  "Stronger shifts", "Two outliers", "Six outliers", "Weak factors")
 s$setting <- factor(s$scenario, levels = rev(plan$scenario), labels = rev(labels))
 s$method <- factor(s$method, levels = c("Welch + BH", "FarmTest + BH", "FarmTest"))
 plot_data <- pivot_longer(s, c(mean_fdp, mean_power), names_to = "metric", values_to = "value")
@@ -361,12 +361,12 @@ We set all ER− means to zero. In the baseline setting, 50 of the 500 genes had
 
 ```{r calibrated-design, results='asis'}
 display_names <- c(low_alignment="Baseline", fewer_signals="Fewer shifted genes", weaker_signal="Weaker shifts",
-                   stronger_signal="Stronger shifts", two_outliers="Two outliers", six_outliers="Six outliers",
-                   high_alignment="Shifts follow factors", null="All means equal")
+  stronger_signal="Stronger shifts", two_outliers="Two outliers", six_outliers="Six outliers",
+  high_alignment="Shifts follow factors", null="All means equal")
 design_table <- cal$scenarios[match(names(display_names), cal$scenarios$scenario), ]
 print_table(data.frame(unname(display_names), design_table$n_nonzero, design_table$shift_size, design_table$outliers_in_negative),
-            c("Setting", "Shifted genes / 500", "Size (SD)", "Outlying ER− profiles / 64"),
-            c("l","r","r","r"))
+  c("Setting", "Shifted genes / 500", "Size (SD)", "Outlying ER− profiles / 64"),
+  c("l","r","r","r"))
 ```
 
 \newpage
@@ -377,12 +377,12 @@ We found the closest pair of directions across groups and averaged them. We chos
 panel <- subset(pca, panel == "alternating_1000")
 panel <- panel[match(c("pos", "neg"), panel$ER), ]
 pc_shares <- rbind(cal_pca$empirical_pc5_pct, cal_pca$generator_pc5_pct,
-                   cal_pca$mean_sample_pc5_pct, panel$first5_pct)
+  cal_pca$mean_sample_pc5_pct, panel$first5_pct)
 print_table(data.frame(source = c("Observed, standardized", "Model population",
-                                 "Simulated sample average", "Observed, deposited scale"),
-                       genes = c("500", "500", "500", "1,000"),
-                       positive = pct(pc_shares[, 1]), negative = pct(pc_shares[, 2])),
-            c("Data", "Genes", "ER+ first 5 PCs", "ER- first 5 PCs"), c("l", "r", "r", "r"))
+      "Simulated sample average", "Observed, deposited scale"),
+    genes = c("500", "500", "500", "1,000"),
+    positive = pct(pc_shares[, 1]), negative = pct(pc_shares[, 2])),
+  c("Data", "Genes", "ER+ first 5 PCs", "ER- first 5 PCs"), c("l", "r", "r", "r"))
 ```
 
 Five PCs explained more variation in the simulated samples than in the population we drew them from. In each sample PCA selects the directions that fit those particular observations best, including any chance patterns. This effect was larger in the smaller ER− group. The slight difference between the first two rows comes from replacing the remaining correlations between genes with independent noise. The last row uses all 1,000 selected genes on their original scale. The percentages differ partly because we changed both the genes and the units.
@@ -393,11 +393,11 @@ The data contained five factors and 50 genes with different means. We ran FarmTe
 b <- subset(cal$summary, scenario == "low_alignment")
 b <- b[order(match(b$method, c("Welch + BH","FarmTest + BH","FarmTest")),b$rank), ]
 print_table(with(b, data.frame(method, ifelse(is.na(rank), "---", rank),
-                               sprintf("%.1f", mean_calls), sprintf("%.1f", mean_true),
-                               sprintf("%.1f", mean_false), percent1(mean_power), percent1(mean_fdp),
-                               percent1(sd_fdp), sprintf("%.2f",100*mcse_fdp))),
-            c("Method", "Rank", "Calls", "True", "False", "Power", "FDP", "SD", "MC SE"),
-            c("l",rep("r",8)))
+    sprintf("%.1f", mean_calls), sprintf("%.1f", mean_true),
+    sprintf("%.1f", mean_false), percent1(mean_power), percent1(mean_fdp),
+    percent1(sd_fdp), sprintf("%.2f",100*mcse_fdp))),
+  c("Method", "Rank", "Calls", "True", "False", "Power", "FDP", "SD", "MC SE"),
+  c("l",rep("r",8)))
 ```
 
 SD measures variation in FDP across datasets. Monte Carlo standard error (MC SE) measures uncertainty in its average. Both use percentage points. For five-factor FarmTest + BH, an SD of about 3.7 gives an MC SE of \(3.7/\sqrt{1000}\approx0.12\).
@@ -410,7 +410,7 @@ cases <- c("low_alignment", "high_alignment")
 results <- subset(cal$summary, scenario %in% cases)
 results$alignment <- factor(results$scenario, cases, c("Low alignment", "High alignment"))
 rates <- pivot_longer(results, c(mean_fdp, mean_power),
-                             names_to = "metric", values_to = "rate")
+  names_to = "metric", values_to = "rate")
 rates$metric <- factor(rates$metric, c("mean_fdp", "mean_power"), c("Mean FDP", "Mean power"))
 
 #welch has one result per panel and sits very close to the target
@@ -423,16 +423,16 @@ fdp <- subset(welch, metric == "Mean FDP")
 ggplot() +
   facet_grid(metric ~ alignment, scales = "free_y", switch = "y") +
   geom_hline(data = fdp, aes(yintercept = 0.05), colour = "red",
-             linetype = "dashed", linewidth = 0.8) +
+    linetype = "dashed", linewidth = 0.8) +
   geom_text(data = fdp, aes(x = 50, y = 0.10), label = "5% target",
-            colour = "red", hjust = 1, size = 3.3) +
+    colour = "red", hjust = 1, size = 3.3) +
   geom_text(data = welch, aes(x = 0, y = height, label = label), hjust = 0, size = 3.2) +
   geom_line(data = farm, aes(rank, rate, colour = method), linewidth = 0.7) +
   geom_point(data = farm, aes(rank, rate, colour = method, shape = method), size = 1.7) +
   scale_colour_manual(values = method_colors) +
   scale_x_continuous(breaks = c(0, 5, 10, 20, 50)) +
   scale_y_continuous(labels = scales::label_percent(accuracy = 1),
-                     breaks = seq(0, 1, 0.1), expand = expansion(add = c(0.055, 0.04))) +
+    breaks = seq(0, 1, 0.1), expand = expansion(add = c(0.055, 0.04))) +
   labs(x = "Number of fitted factors per group", y = NULL, colour = NULL, shape = NULL) +
   theme_classic(base_size = 10) +
   theme(legend.position = "bottom", strip.background = element_blank(),
@@ -461,8 +461,8 @@ comparison <- data.frame(
   farm_sd = percent1(farm_table$sd_fdp)
 )
 print_table(comparison,
-            c("Setting", "Welch power", "Welch FDP", "SD", "FarmTest power", "FarmTest FDP", "SD"),
-            c("l", rep("r", 6)))
+  c("Setting", "Welch power", "Welch FDP", "SD", "FarmTest power", "FarmTest FDP", "SD"),
+  c("l", rep("r", 6)))
 ```
 
 When we reduced the number of shifted genes from 50 to 10, FarmTest + BH still found `r pct(100*farm_results$mean_power[farm_results$scenario=="fewer_signals"])` of them, but the mean FDP rose to `r pct(100*farm_results$mean_fdp[farm_results$scenario=="fewer_signals"])`. With fewer genuine discoveries, even one false discovery makes up a larger fraction of the list. Halving the size of each shift from 0.6 to 0.3 SD reduced power to `r pct(100*farm_results$mean_power[farm_results$scenario=="weaker_signal"])`. Larger shifts were easier for both methods to detect. With two outlying ER− profiles, FarmTest + BH retained 94.3% power compared with 39.8% for Welch + BH. With six, they found only `r sprintf("%.1f",farm_results$mean_true[farm_results$scenario=="six_outliers"])` and `r sprintf("%.1f",welch_results$mean_true[welch_results$scenario=="six_outliers"])` of 50 true differences on average. Huber loss limits the influence of extreme readings, but the outliers affected entire profiles. The methods also estimate variance differently, so we cannot attribute the advantage to Huber loss alone.
@@ -472,14 +472,14 @@ Changing only the signs of the shifts raised the share of the squared mean diffe
 ```{r alignment-power, include=FALSE}
 #match both methods and both alignment settings within each repeat
 paired <- subset(cal$replicates, scenario %in% c("low_alignment", "high_alignment") &
-                 ((method == "Welch + BH" & is.na(rank)) | (method == "FarmTest + BH" & rank %in% 5L)),
-                 select = c(replicate, scenario, method, power))
+  ((method == "Welch + BH" & is.na(rank)) | (method == "FarmTest + BH" & rank %in% 5L)),
+  select = c(replicate, scenario, method, power))
 stopifnot(nrow(paired) == 4L * n_cal, !anyDuplicated(paired[c("replicate", "scenario", "method")]),
           setequal(paired$replicate, seq_len(n_cal)), all(is.finite(paired$power)))
 paired$method <- ifelse(paired$method == "Welch + BH", "welch", "farm")
 power_by_repeat <- pivot_wider(paired, names_from = c(method, scenario), values_from = power)
 difference <- with(power_by_repeat, (farm_high_alignment - farm_low_alignment) -
-                                   (welch_high_alignment - welch_low_alignment))
+  (welch_high_alignment - welch_low_alignment))
 mean_change <- mean(difference)
 change_se <- stats::sd(difference) / sqrt(n_cal)
 power_interval <- 100 * (mean_change + c(-1, 1) * 1.96 * change_se)
@@ -514,7 +514,7 @@ files <- file.path("data", c("GSE7390_series_matrix.txt.gz", "gpl96_gene_mapping
 stopifnot(all(file.copy(files, file.path(work, "data"))))
 genes <- withr::with_dir(work, prepare_tumor_data())
 tumors <- read.csv(file.path(work, "inputs", "alternating_1000_expression.csv.gz"),
-                   check.names = FALSE)
+  check.names = FALSE)
 stopifnot(identical(names(tumors)[-(1:3)], genes$entrez_id))
 #use the same 1,000 sets of patients as the equal-size comparison
 draws <- as.matrix(read.csv("data/equal_size_pca_patient_draws.csv"))
@@ -559,10 +559,10 @@ We centered each gene within its ER group and kept its original units. The earli
 ```{r pcatable, results='asis'}
 panels <- pca[order(match(pca$ER,c("pos","neg")), match(pca$panel,c("all_genes","alternating_1000"))), ]
 print_table(data.frame(ifelse(panels$ER == "pos","ER+","ER-"), format(panels$genes,big.mark=",",trim=TRUE),
-              pct(panels$first3_pct),pct(panels$first5_pct),pct(panels$first10_pct),
-              pct(panels$first20_pct),pct(panels$first50_pct),panels$pcs_for_50_pct),
-            c("Group","Genes","3 PCs","5 PCs","10 PCs","20 PCs","50 PCs","PCs for 50%"),
-            c("l",rep("r",7)))
+    pct(panels$first3_pct),pct(panels$first5_pct),pct(panels$first10_pct),
+    pct(panels$first20_pct),pct(panels$first50_pct),panels$pcs_for_50_pct),
+  c("Group","Genes","3 PCs","5 PCs","10 PCs","20 PCs","50 PCs","PCs for 50%"),
+  c("l",rep("r",7)))
 ```
 
 In ER+, the first three PCs of the selected panel explained 6.98%, 5.55% and 3.56% individually. In ER−, they explained 11.72%, 5.93% and 5.01%. We needed 27 directions in ER+ and 14 in ER− to describe half of the variation. The first five PCs explained 8.59 percentage points more variation in ER− than in ER+. To see whether the smaller ER− sample could account for part of that gap, we kept the panel and the 64 ER− patients fixed. We drew 64 of the 134 ER+ patients without replacement 1,000 times, centered each subset and refitted PCA. We took the median share at each rank.
@@ -588,10 +588,10 @@ Figure 6. The solid lines use all available tumors in each group. The dashed lin
 equal <- subset(curves, PCs %in% c(5, 10, 20, 50))
 gap <- equal$ER_negative_full_pct - equal$ER_positive_equal_n_median_pct
 print_table(data.frame(equal$PCs, pct(equal$ER_positive_full_pct),
-                       pct(equal$ER_positive_equal_n_median_pct), pct(equal$ER_negative_full_pct),
-                       sprintf("%.2f pp", gap)),
-            c("PCs", "ER+ (134)", "ER+ (64, median)", "ER- (64)", "Gap at equal n"),
-            rep("r", 5))
+    pct(equal$ER_positive_equal_n_median_pct), pct(equal$ER_negative_full_pct),
+    sprintf("%.2f pp", gap)),
+  c("PCs", "ER+ (134)", "ER+ (64, median)", "ER- (64)", "Gap at equal n"),
+  rep("r", 5))
 ```
 
 At equal sample sizes, the gap for five PCs fell to 4.34 percentage points. At fifty it was just 0.51. Centering 64 profiles leaves at most 63 nonzero directions, so keeping 50 captures most of the available variation in either sample. The curves can approach each other even if the genes defining those directions differ.
@@ -605,10 +605,10 @@ To see how well the PCs described patients left out of the fit, we divided the c
 
 ```{r heldout-comparison, results='asis'}
 print_table(data.frame(ifelse(target$ER == "pos", "ER+", "ER-"),
-                       pct(target$all_gene_fit_r2_pct), pct(target$selected_fit_r2_pct),
-                       sprintf("%+.2f pp", target$gain_percentage_points)),
-            c("Group", "Fit on 12,502 genes", "Fit on 1,000 genes", "Gain from selection"),
-            c("l", "r", "r", "r"))
+    pct(target$all_gene_fit_r2_pct), pct(target$selected_fit_r2_pct),
+    sprintf("%+.2f pp", target$gain_percentage_points)),
+  c("Group", "Fit on 12,502 genes", "Fit on 1,000 genes", "Gain from selection"),
+  c("l", "r", "r", "r"))
 ```
 
 For ER+, the three PCs described 16.09% of variation in the patients used to fit them. On held-out tumors, the selected-panel fit reduced squared error by 11.46% relative to the training means. Selecting variable genes helped more in ER+ than in ER−. Each patient's ER status was known. We used the three PCs to reconstruct that patient's gene expression.
@@ -622,11 +622,11 @@ matched <- read.csv("data/hospital_matched_patients.csv")
 observed <- table(matched$hospital, matched$group)
 stopifnot(all(observed[, 1] == used), all(observed[, 2] == used), sum(used) == 62)
 print_table(data.frame(site = c(rownames(available), "Total"),
-                       pos = c(available[, "pos"], sum(available[, "pos"])),
-                       neg = c(available[, "neg"], sum(available[, "neg"])),
-                       each = c(used, sum(used)), row.names = NULL),
-            c("Hospital", "ER+ available", "ER- available", "Used per group"),
-            c("l", "r", "r", "r"))
+    pos = c(available[, "pos"], sum(available[, "pos"])),
+    neg = c(available[, "neg"], sum(available[, "neg"])),
+    each = c(used, sum(used)), row.names = NULL),
+  c("Hospital", "ER+ available", "ER- available", "Used per group"),
+  c("l", "r", "r", "r"))
 ```
 
 JRH contributed 11 tumors per group, leaving two ER− tumors unmatched. That left 62 patients per group for the loading-space test, compared with 64 in the PCA comparison. We matched the hospital counts without pairing individual patients. For the Wald test, we also put each gene on a common scale. Let \(s_{-,j}^2\) and \(s_{+,j}^2\) be the full-sample variances of gene \(j\) in ER− and ER+, respectively. We divided both groups by the same pooled within-group standard deviation,
@@ -672,11 +672,11 @@ shown_wald <- function(x, digits) {
   ifelse(is.na(x), "---", formatC(x, format = "f", digits = digits))
 }
 print_table(data.frame(neg$rank, format(neg$df, big.mark = ",", trim = TRUE),
-                       shown_wald(neg$W, 2), shown_wald(neg$nominal_p, 4),
-                       shown_wald(pos$W, 2), shown_wald(pos$nominal_p, 4),
-                       shown_wald(ifelse(neg$feasible, neg$cutoff_05, NA), 2)),
-            c("Factors", "Products", "ER- split W", "ER- p", "ER+ split W", "ER+ p", "5% cutoff"),
-            rep("r", 7))
+    shown_wald(neg$W, 2), shown_wald(neg$nominal_p, 4),
+    shown_wald(pos$W, 2), shown_wald(pos$nominal_p, 4),
+    shown_wald(ifelse(neg$feasible, neg$cutoff_05, NA), 2)),
+  c("Factors", "Products", "ER- split W", "ER- p", "ER+ split W", "ER+ p", "5% cutoff"),
+  rep("r", 7))
 ```
 
 At five factors neither statistic exceeded the 5% cutoff of 25.00. We could not reject a common space. The test missed 58 of 100 changes in a single direction in our simulation (Figure 2), so a difference could still be present. At ten factors, we have 10 squares and 45 cross-products. The 5% cutoff for these 55 quantities is 73.31. Both \(\widehat\Delta\) and its covariance come from the same 62 profiles. With this split and these Bartlett weights, the statistic cannot exceed 34.66. It could never reach 73.31, so the large p-values at ten factors give us little information about whether the spaces agree.
@@ -733,10 +733,10 @@ minus <- colMeans(tumors[tumors$ER == "neg", examples])
 stopifnot(max(abs(plus - minus - ordinary$difference)) < 1e-6,
           all(ordinary$p_bh <= 0.05), sum(welch$p_bh <= 0.05 & welch$difference > 0) == 181)
 print_table(data.frame(examples, sprintf("%.2f", plus), sprintf("%.2f", minus),
-                       sprintf("%+.2f", ordinary$difference), sprintf("%+.2f", adjusted$difference),
-                       ifelse(adjusted$p_bh <= 0.05, "Yes", "No")),
-            c("Gene", "ER+ mean", "ER- mean", "Welch gap", "Adjusted gap", "Both flag?"),
-            c("l", "r", "r", "r", "r", "c"))
+    sprintf("%+.2f", ordinary$difference), sprintf("%+.2f", adjusted$difference),
+    ifelse(adjusted$p_bh <= 0.05, "Yes", "No")),
+  c("Gene", "ER+ mean", "ER- mean", "Welch gap", "Adjusted gap", "Both flag?"),
+  c("l", "r", "r", "r", "r", "c"))
 ```
 
 For CA12, both methods estimated higher expression in ER+. For MCM10, the estimated gap shrank from \(-1.87\) to \(-0.28\) and the FarmTest BH-adjusted p-value was 0.121. Only Welch flagged it. For S100A7, the most variable gene in both groups, the tests disagreed about which group had higher expression. To see why, we looked at the five factors FarmTest estimated separately in each group from the robust covariance matrices. We multiplied each loading for S100A7 by the corresponding estimate from the factor regression. We subtracted their sum from its Huber mean in that group,
@@ -753,9 +753,9 @@ s100 <- attr(gene_tests, "s100a7")
 s100 <- s100[match(c("pos", "neg"), s100$group), ]
 steps <- t(as.matrix(s100[c("ordinary_mean", "huber_mean", "correction", "adjusted_mean")]))
 print_table(data.frame(c("Observed mean", "Huber mean", "Fitted contribution", "Adjusted mean"),
-                       sprintf("%.3f", steps[, 1]), sprintf("%.3f", steps[, 2]),
-                       sprintf("%+.3f", steps[, 1] - steps[, 2])),
-            c("S100A7", "ER+", "ER-", "ER+ minus ER-"), c("l", "r", "r", "r"))
+    sprintf("%.3f", steps[, 1]), sprintf("%.3f", steps[, 2]),
+    sprintf("%+.3f", steps[, 1] - steps[, 2])),
+  c("S100A7", "ER+", "ER-", "ER+ minus ER-"), c("l", "r", "r", "r"))
 ```
 
 For this gene the ordinary and Huber means agreed. ER− started 2.078 units higher, but its fitted contribution was 3.751 units larger. Subtracting that extra amount reversed the sign,
@@ -771,11 +771,11 @@ Welch's standard error also stays fixed, so it flags the same 388 genes. Centeri
 
 ```{r means, results='asis'}
 print_table(data.frame(c("Welch + BH", "FarmTest + BH, zero factors",
-                         paste("FarmTest + BH,", dep$factors_per_group[-1], "factors")),
-                       c(dep$Welch_BH[1], dep$FarmTest_BH),
-                       c(pool$Welch_BH[1], pool$FarmTest_BH)),
-            c("Test", "Flagged, deposited scale", "Flagged, pooled reference"),
-            c("l","r","r"))
+      paste("FarmTest + BH,", dep$factors_per_group[-1], "factors")),
+    c(dep$Welch_BH[1], dep$FarmTest_BH),
+    c(pool$Welch_BH[1], pool$FarmTest_BH)),
+  c("Test", "Flagged, deposited scale", "Flagged, pooled reference"),
+  c("l","r","r"))
 ```
 
 At rank zero, one more gene passed after centering. The robust variance estimate uses squared readings, which can change with the reference. At rank five, the lists of 643 and 195 shared only 140 genes. The factor regression uses gene averages as responses. Subtracting \(c_j\) shifts each gene by a different amount. Because each group has its own loadings, the two fitted corrections can change unequally. For S100A7 the observed gap stayed at \(-2.078\), but the adjusted gap went from \(+1.673\) to \(-0.834\). With a centered BH-adjusted p-value of 0.224, S100A7 left the list.
@@ -819,19 +819,19 @@ smaller_se <- abs(fit50$difference / fit50$statistic) < abs(fit5$difference / fi
 larger_gap <- abs(fit50$difference) > abs(fit5$difference)
 
 display <- with(rank_table, data.frame(k, sprintf("%.3f", se), sprintf("%.3f", effect),
-                discoveries, large_p, sprintf("%.5f", p_cutoff),
-                sprintf("%.2f", estimated_false_discoveries), pct(estimated_FDP_pct)))
+  discoveries, large_p, sprintf("%.5f", p_cutoff),
+  sprintf("%.2f", estimated_false_discoveries), pct(estimated_FDP_pct)))
 names(display) <- c("rank", "se", "gap", "hits", "above", "cutoff", "false", "fdp")
 keep <- welch$p_bh <= 0.05
 cutoff <- max(welch$p_raw[keep])
 above <- sum(welch$p_raw > 0.05)
 estimated <- above / 0.95 * cutoff
 welch_row <- data.frame(rank = "Welch", se = sprintf("%.3f", median(abs(welch$difference / welch$statistic))),
-                        gap = sprintf("%.3f", median(abs(welch$difference))), hits = sum(keep),
-                        above = above, cutoff = sprintf("%.5f", cutoff),
-                        false = sprintf("%.2f", estimated), fdp = pct(100 * estimated / sum(keep)))
+  gap = sprintf("%.3f", median(abs(welch$difference))), hits = sum(keep),
+  above = above, cutoff = sprintf("%.5f", cutoff),
+  false = sprintf("%.2f", estimated), fdp = pct(100 * estimated / sum(keep)))
 print_table(rbind(welch_row, display), c("Fit", "SE", "|Gap|", "Flagged", "p > .05", "Cutoff",
-                       "Est. false", "Est. FDP"), rep("r", 8))
+  "Est. false", "Est. FDP"), rep("r", 8))
 ```
 
 From five to fifty factors, the median absolute difference grew from 0.643 to 0.760 and the median SE fell from 0.219 to 0.144. The model attributed more variation to the factors, so it used less residual variation to calculate each SE. All `r format(sum(smaller_se), big.mark = ",")` SEs fell, but some estimated differences shrank too. In total, `r sum(fit50$p_raw < fit5$p_raw)` raw p-values got smaller. Of the `r sum(new_hits)` genes that newly passed BH, `r sum(new_hits & larger_gap & smaller_se)` also had a larger absolute difference. Another `r sum(lost_hits)` dropped out. At fifty factors the 795th p-value was 0.03938, below its BH limit of \(0.05(795/1{,}000)=0.03975\). No later p-value qualified. The cutoff column gives the largest raw p-value that passed BH.
@@ -866,7 +866,7 @@ We tried 5, 10, 20 and 50 factors. With 62 tumors per group, the Wald test could
 
 ### Summary of Contributions
 
-Ethan Chan and Walter Navarro contributed equally to designing the simulations, writing the R code, analyzing the simulated and GSE7390 data, writing the report and presenting the results. Ethan's seminar covered FarmTest and Walter's covered the Düker–Pipiras test. We interpreted both sets of results together. Ethan handled all pushes to the shared GitHub repository on behalf of both authors.
+Ethan Chan and Walter Navarro contributed equally to designing the simulations, programming in R, analyzing the simulated and GSE7390 data, writing the report and presenting the results. Ethan's seminar covered FarmTest and Walter's covered the Düker–Pipiras test. We interpreted both sets of results together. Ethan handled all pushes to the shared GitHub repository on behalf of both authors.
 
 ### References
 

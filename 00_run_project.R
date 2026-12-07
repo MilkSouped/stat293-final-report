@@ -27,7 +27,7 @@ run_project <- function(refit = FALSE) {
   er <- summarize_er_tests(genes)
   write.csv(er$gene_lists, "results/gene_overlap.csv", row.names = FALSE)
   ggplot2::ggsave("results/figure_08_gene_agreement.png", plot_er_agreement(er$agreement),
-                  width = 7.3, height = 2.45, dpi = 300, bg = "white")
+    width = 7.3, height = 2.45, dpi = 300, bg = "white")
   message("saved figure 8 and gene_overlap.csv in results/")
 
   rmarkdown::render("FinalReport.Rmd", envir = new.env(), quiet = TRUE)
