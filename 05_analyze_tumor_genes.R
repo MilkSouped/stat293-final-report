@@ -87,6 +87,17 @@ summarize_er_tests <- function(genes) {
                                         Welch_BH, FarmTest_BH, FarmTest_package))
   agreement <- subset(summary, reference == "deposited" & factors_per_group > 0)
 
+  #count each gene once in the table above figure 8
+  agreement$both <- agreement$both_same_direction + agreement$both_opposite_direction
+  gene_lists <- with(agreement, data.frame(
+    Factors = factors_per_group,
+    "Welch only" = Welch_BH - both,
+    Both = both,
+    "FarmTest only" = FarmTest_BH_only,
+    Neither = genes - Welch_BH - FarmTest_BH_only,
+    check.names = FALSE
+  ))
+
   #estimate how many equal-mean genes fall below the bh cutoff at each rank
   diagnostics <- farm |>
     dplyr::filter(origin == "deposited", rank > 0) |>
@@ -97,35 +108,33 @@ summarize_er_tests <- function(genes) {
                      estimated_false_discoveries = min(dplyr::n(), large_p / 0.95) * p_cutoff,
                      estimated_FDP_pct = 100 * min(1, estimated_false_discoveries / max(1, discoveries)),
                      .groups = "drop")
-  list(counts = counts, agreement = as.data.frame(agreement), diagnostics = as.data.frame(diagnostics))
+  list(counts = counts, agreement = as.data.frame(agreement),
+       gene_lists = gene_lists, diagnostics = as.data.frame(diagnostics))
 }
 
-plot_er_agreement <- function(selected_ranks) {
+plot_er_agreement <- function(agree) {
   library(ggplot2)
 
-  #one row per rank and type of agreement
-  categories <- c("both_same_direction", "both_opposite_direction", "FarmTest_BH_only")
-  ranks <- sort(unique(selected_ranks$factors_per_group), decreasing = TRUE)
-  selected_ranks$factors <- factor(selected_ranks$factors_per_group, levels = ranks)
-  selected_ranks$total <- rowSums(selected_ranks[categories])
-  bars <- tidyr::pivot_longer(selected_ranks, cols = all_of(categories),
-                              names_to = "agreement", values_to = "count")
-  bars$agreement <- factor(bars$agreement, levels = categories,
-                           labels = c("Same direction", "Opposite direction", "FarmTest only"))
+  #compare signs only for genes on both lists
+  agree <- subset(agree, both > 0)
+  agree$row_label <- paste0(agree$factors_per_group, " factors (", agree$both, " genes)")
+  bars <- tidyr::pivot_longer(agree, c(both_same_direction, both_opposite_direction),
+                              names_to = "direction", values_to = "count")
+  bars$row_label <- factor(bars$row_label, levels = rev(agree$row_label))
+  bars$direction <- factor(bars$direction, c("both_same_direction", "both_opposite_direction"),
+                           c("Same direction", "Reversed direction"))
+  bars$share <- bars$count / bars$both
+  bars$label <- sprintf("%d (%.0f%%)", bars$count, 100 * bars$share)
 
-  #ggplot stacks the counts and puts each label in the middle of its bar
-  ggplot(bars, aes(x = count, y = factors, fill = agreement)) +
-    geom_col(width = 0.65, position = position_stack(reverse = TRUE)) +
-    geom_text(aes(label = count), position = position_stack(vjust = 0.5, reverse = TRUE),
-              colour = "white", size = 5) +
-    geom_text(data = selected_ranks, aes(x = total, y = factors, label = total),
-              inherit.aes = FALSE, hjust = -0.3, size = 5) +
-    scale_fill_manual(values = c("blue", "brown", "grey30")) +
-    scale_x_continuous(expand = expansion(mult = c(0, 0.10))) +
-    labs(title = "Which FarmTest discoveries agree with Welch?",
-         subtitle = "Deposited expression, with ordinary BH at 5% applied to each method",
-         x = "Genes in each FarmTest list", y = "Factors per ER group", fill = NULL,
-         caption = sprintf("Welch flags %d genes. Direction refers to the sign of ER-positive minus ER-negative expression.", unique(selected_ranks$Welch_BH))) +
-    theme_classic(base_size = 16) +
-    theme(legend.position = "top")
+  ggplot(bars, aes(x = share, y = row_label, fill = direction)) +
+    geom_col(width = 0.74, position = position_stack(reverse = TRUE)) +
+    geom_text(aes(label = label), color = "white", size = 4,
+              position = position_stack(vjust = 0.5, reverse = TRUE)) +
+    scale_fill_manual(values = c("steelblue4", "sienna4")) +
+    scale_x_continuous(breaks = seq(0, 1, 0.25), labels = scales::label_percent(),
+                       expand = expansion(mult = c(0, 0))) +
+    labs(x = NULL, y = NULL, fill = NULL) +
+    theme_classic(base_size = 12) +
+    theme(legend.position = "top", axis.ticks.y = element_blank(),
+          axis.text = element_text(color = "black"), plot.margin = margin(1, 13, 1, 1))
 }
