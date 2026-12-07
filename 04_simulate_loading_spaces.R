@@ -121,3 +121,4 @@ run_loading_space_simulation <- function(n_replicates = 100L, seed = 294L, outpu
   message("saved ", output_file)
   invisible(result)
 }
+
